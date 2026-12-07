@@ -216,7 +216,6 @@
               <Modcron-Plugin-Id>${project.artifactId}</Modcron-Plugin-Id>
               <Modcron-Plugin-Name>${project.name}</Modcron-Plugin-Name>
               <Modcron-Plugin-Version>${project.version}</Modcron-Plugin-Version>
-              <Modcron-Node-API-Version>${modcron.version}</Modcron-Node-API-Version>
               <Modcron-Plugin-Repository>modcron/modcron-nodes-ssh</Modcron-Plugin-Repository>
             </manifestEntries>
           </archive>
