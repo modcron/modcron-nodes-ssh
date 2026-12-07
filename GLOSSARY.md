@@ -18,8 +18,8 @@ _Avoid_: pinned key, trusted key
 
 **Fingerprint** — A host key's SHA-256 hash as OpenSSH shows it: `SHA256:` and 43 characters of base64.
 
-**Generated key** — An Ed25519 sign-in key Modcron makes for one service name in one namespace (`generate-key`,
-`replace-key`), kept in the plugin's data folder readable by Modcron's user only, never exported. Its public key line
+**Generated key** — An Ed25519 sign-in key Modcron makes for one service (`generate-key`,
+`replace-key`), kept in the service's own secrets in the server's secrets store, never shown or exported. Its public key line
 ends `modcron-<service>`.
 _Avoid_: managed key, Modcron key
 

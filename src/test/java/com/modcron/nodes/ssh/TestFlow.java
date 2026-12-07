@@ -112,6 +112,27 @@ final class TestFlow implements AutoCloseable {
     }
   }
 
+  /** Adds one more SSH node to the flow, fed by the start trigger, and deploys. */
+  void addNode(String id, String type, Map<String, Object> config) {
+    var flow =
+        engine.configure().draft().configuration().namespaces().stream()
+            .flatMap(n -> n.flows().stream())
+            .filter(fl -> fl.id().equals("f"))
+            .findFirst()
+            .orElseThrow();
+    List<Node> all = new ArrayList<>(flow.nodes());
+    List<Connection> wires = new ArrayList<>(flow.connections());
+    all.add(node(id, type, config));
+    wires.add(wire("start", "out", id));
+    for (String out : List.of("out", "error")) {
+      String sink = "sink-" + id + "-" + out;
+      all.add(node(sink, "ssh-test-sink", Map.of("key", prefix + id + "-" + out)));
+      wires.add(wire(id, out, sink));
+    }
+    engine.configure().putFlow(new Flow("f", flow.namespaceId(), "f", "", all, wires, List.of()));
+    engine.configure().deploy("test");
+  }
+
   /** Sends this payload from the start trigger to every node. */
   void send(String payloadJson) {
     TriggerHost<Start.Config> host = Start.HOSTS.get(prefix);

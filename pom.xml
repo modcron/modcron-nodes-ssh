@@ -4,7 +4,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>com.modcron</groupId>
   <artifactId>modcron-nodes-ssh</artifactId>
-  <version>0.1.2-SNAPSHOT</version>
+  <version>0.2.0-SNAPSHOT</version>
   <name>Modcron SSH nodes</name>
   <description>SSH nodes (run a command, move files with SFTP) as a Modcron plugin jar.</description>
 
@@ -20,8 +20,9 @@
   <properties>
     <maven.compiler.release>26</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <!-- The Node API this plugin compiles against. Modcron 0.3.0-rc1 carries Node API 0.4.0; the
-         annotation processor records the Node API version in the jar (META-INF/modcron/node-api-version). -->
+    <!-- The Node API this plugin compiles against: 0.2.x needs Node API 0.5 (own secrets,
+         simulating()), not published yet; 0.1.x was built against 0.3.0-rc1's Node API 0.4.0.
+         The annotation processor records the version in the jar (META-INF/modcron/node-api-version). -->
     <modcron.version>0.3.0-SNAPSHOT</modcron.version>
     <jackson.version>3.3.0</jackson.version>
     <sshd.version>2.20.1</sshd.version>

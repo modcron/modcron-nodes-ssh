@@ -101,9 +101,12 @@ class CatalogueTest {
       assertThat(generated.help()).contains("in Operate, right-click one of its SSH nodes › generate-key");
       assertThat(generated.help())
           .contains(
-              "The private key is kept in Modcron's data folder, readable by Modcron's user only;"
-                  + " protect the data folder and its backups as you would ~/.ssh. Prefer a pasted"
-                  + " key in a secret if the data folder is backed up somewhere you trust less.");
+              "Removing the service in a deploy loses its generated key for good; rolling back"
+                  + " brings the service back without it: generate again and update"
+                  + " authorized_keys.")
+          .contains("For a service of the whole server, generate-key and replace-key need a"
+              + " whole-server key.")
+          .contains("encrypted secrets store");
     } finally {
       engine.shutdown(java.time.Duration.ZERO);
     }

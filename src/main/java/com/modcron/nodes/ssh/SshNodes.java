@@ -7,6 +7,7 @@ import com.modcron.node.DraftView;
 import com.modcron.node.NodeError;
 import com.modcron.node.NodeHost;
 import com.modcron.node.NotWhenSimulating;
+import com.modcron.node.OwnSecrets;
 import com.modcron.node.Problem;
 import com.modcron.node.ServiceView;
 import java.io.IOException;
@@ -68,28 +69,30 @@ final class SshNodes {
     }
 
     /**
-     * Takes the node's SSH connection: in a test run, nothing. Node API 0.4 has no way to ask
-     * whether a node is simulated; its test run refuses to open the plugin data with {@code
-     * NotWhenSimulating} (which this node needs anyway for host keys and generated keys), and
-     * only that counts as simulated. A server that keeps no plugin data refuses with a plain
-     * {@code NodeError}: that node runs for real, and says what it cannot do without the folder.
-     * When the plugin targets Node API 0.5, this becomes {@code host.simulating()}.
+     * Takes the node's SSH connection: in a test run ({@code host.simulating()}), nothing. A
+     * server that keeps no plugin data runs the node for real, and it says what it cannot do
+     * without the folder (remember host keys).
      */
     static Held start(NodeHost<?> host, String service) throws NodeError {
+      boolean simulated = host.simulating();
       Path folder = null;
       NodeError noFolder = null;
-      boolean simulated = false;
       try {
         folder = host.pluginData();
       } catch (NotWhenSimulating e) {
-        simulated = true;
+        noFolder = e; // a test run: nothing is connected, nothing remembered
       } catch (NodeError e) {
         noFolder = e;
       }
       SshService s = host.service(service, SshService.class);
       if (s == null) throw new NodeError("Choose an SSH server service.");
       return new Held(
-          host, service, SshConnections.Settings.of(s, service, folder), simulated, folder, noFolder);
+          host,
+          service,
+          SshConnections.Settings.of(s, service, host.node().namespaceId()),
+          simulated,
+          folder,
+          noFolder);
     }
 
     /** The SSH connection, once it is up and its host key trusted here; see {@link SshConnections.Link#session}. */
@@ -132,18 +135,21 @@ final class SshNodes {
     /** The control action generate-key (or replace-key): a new Ed25519 key for the service. */
     void generateKey(boolean replace) {
       if (simulated) return;
-      if (folder == null) {
-        refuse(
-            "This server keeps no plugin data, so it cannot keep a key Modcron generates: paste a"
-                + " Private key in the service instead.");
-      }
       String line;
       try {
-        line = GeneratedKeys.generate(folder, service, replace);
-      } catch (java.nio.file.FileAlreadyExistsException e) {
-        refuse(e.getMessage());
-        return;
-      } catch (IOException e) {
+        OwnSecrets space = host.ownSecrets(service);
+        if (!replace && GeneratedKeys.load(space, folder, service) != null) {
+          refuse(
+              "Service '"
+                  + service
+                  + "' has a generated key already; in Operate, right-click the node ›"
+                  + " replace-key to make a new one.");
+        }
+        String text = GeneratedKeys.newKeyText(service);
+        space.put(GeneratedKeys.NAME, text);
+        GeneratedKeys.deleteOld(folder, service);
+        line = GeneratedKeys.publicLine(GeneratedKeys.parse(text, service), service);
+      } catch (NodeError e) {
         refuse("Could not keep a generated key for service '" + service + "': " + e.getMessage());
         return;
       }
@@ -170,21 +176,44 @@ final class SshNodes {
       throw new IllegalStateException(words);
     }
 
-    /** The control action show-public-key: the public key line, in the node log. */
+    /**
+     * The control action show-public-key: the public key line, in the node log. Called with a
+     * whole-server key, it also moves a server service's key that version 0.1 kept in a file.
+     */
     void showPublicKey() {
       if (simulated) return;
+      GeneratedKeys.Found found;
       String line = null;
       try {
-        if (folder != null) line = GeneratedKeys.publicLine(folder, service);
-      } catch (IOException e) {
+        found = GeneratedKeys.load(host.ownSecrets(service), folder, service);
+        if (found != null) line = GeneratedKeys.publicLine(GeneratedKeys.parse(found.text(), service), service);
+      } catch (NodeError e) {
         host.log().warn(e.getMessage());
         return;
       }
+      if (found != null && found.note() != null) host.log().warn(found.note());
       host.log()
           .info(
               line == null
-                  ? "Service '" + service + "' has no generated key; in Operate, right-click the node › generate-key to make one."
+                  ? "Service '"
+                      + service
+                      + "' has no generated key; in Operate, right-click the node › generate-key"
+                      + " to make one."
                   : "The public key of service '" + service + "': " + line);
+    }
+
+    /** Whether the note about a key not yet moved was written (once per node). */
+    private volatile boolean noted;
+
+    /** The service's generated key, for the SSH connection; see {@link GeneratedKeys#load}. */
+    private java.security.KeyPair loadGeneratedKey() throws NodeError {
+      GeneratedKeys.Found found = GeneratedKeys.load(host.ownSecrets(service), folder, service);
+      if (found == null) return null;
+      if (found.note() != null && !noted) {
+        noted = true;
+        SshConnections.safely(() -> host.log().warn(found.note()));
+      }
+      return GeneratedKeys.parse(found.text(), service);
     }
 
     private SshConnections.NodeSide side() {
@@ -198,6 +227,11 @@ final class SshNodes {
         public HostKeys.Store store() throws NodeError {
           if (folder == null) throw noFolder;
           return HostKeys.Store.in(folder);
+        }
+
+        @Override
+        public java.security.KeyPair generatedKey() throws NodeError {
+          return loadGeneratedKey();
         }
 
         @Override

@@ -97,7 +97,7 @@ final class SshConnections {
       boolean dontCheckHostKey,
       boolean generatedKey,
       String service,
-      java.nio.file.Path keyFolder) {
+      String namespace) {
 
     /** Settings without a generated key's place: for words and for the deploy's declaration. */
     static Settings of(SshService s) {
@@ -105,10 +105,11 @@ final class SshConnections {
     }
 
     /**
-     * The settings of a service of this name; {@code keyFolder} is the namespace's plugin data
-     * folder that holds the key Modcron generated for it (null: none, or not known here).
+     * The settings of a service of this name, used from this namespace: a generated key is the
+     * service's own, so nodes of different namespaces do not share an SSH connection signed in
+     * with one (each finds the service its namespace names).
      */
-    static Settings of(SshService s, String service, java.nio.file.Path keyFolder) {
+    static Settings of(SshService s, String service, String namespace) {
       boolean generated = Boolean.TRUE.equals(s.generatedKey());
       return new Settings(
           s.host() == null ? "" : s.host().strip(),
@@ -121,7 +122,7 @@ final class SshConnections {
           Boolean.TRUE.equals(s.dontCheckHostKey()),
           generated,
           generated ? service : null,
-          generated ? keyFolder : null);
+          generated ? namespace : null);
     }
 
     /** Where it connects, for words: {@code user@host:port}. Never a secret. */
@@ -163,10 +164,10 @@ final class SshConnections {
 
     /**
      * What makes two nodes share one SSH connection here: the settings, and for a generated key
-     * also the namespace folder it is kept in (each namespace generates its own).
+     * also the namespace it is used from (a service of that name there may be another).
      */
     String registryKey() {
-      return key() + (generatedKey && keyFolder != null ? "\n" + keyFolder.toAbsolutePath() : "");
+      return key() + (generatedKey && namespace != null ? "\n" + namespace : "");
     }
 
     /** The place an SSH connection of these settings takes in the server's connections share. */
@@ -191,6 +192,15 @@ final class SshConnections {
      * @throws NodeError when this server keeps no plugin data (the words say so)
      */
     HostKeys.Store store() throws NodeError;
+
+    /**
+     * The key Modcron generated for the node's service, or null if it has none.
+     *
+     * @throws NodeError when it cannot be had (the words say why)
+     */
+    default KeyPair generatedKey() throws NodeError {
+      return null;
+    }
 
     void info(String line);
 
@@ -856,25 +866,26 @@ final class SshConnections {
 
     /** The key Modcron generated for the service, read at each attempt (replace-key changes it). */
     private List<KeyPair> generatedKey() throws Refused {
-      if (settings.keyFolder() == null) {
-        throw new Refused(
-            "This server keeps no plugin data, so it cannot keep a key Modcron generates for"
-                + " service '"
-                + settings.service()
-                + "': paste a Private key in the service instead.");
+      KeyPair k = null;
+      NodeError refused = null;
+      for (Link l : links) {
+        try {
+          k = l.side.generatedKey();
+          refused = null;
+          break;
+        } catch (NodeError e) {
+          refused = e;
+        } catch (RuntimeException | com.modcron.node.WaitCancelled e) {
+          // this node has stopped; ask the next
+        }
       }
-      KeyPair k;
-      try {
-        k = GeneratedKeys.load(settings.keyFolder(), settings.service());
-      } catch (IOException e) {
-        throw new Refused(e.getMessage());
-      }
+      if (refused != null) throw new Refused(refused.getMessage());
       if (k == null) {
         throw new Refused(
             "No key yet: generate one. In Operate, right-click an SSH node of service '"
                 + settings.service()
-                + "' › generate-key, then add the public key it writes to the node log to the server's"
-                + " authorized_keys.");
+                + "' › generate-key, then add the public key it writes to the node log to the"
+                + " server's authorized_keys.");
       }
       return List.of(k);
     }
