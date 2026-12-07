@@ -143,7 +143,7 @@ final class SshNodes {
               "Service '"
                   + service
                   + "' has a generated key already; in Operate, right-click the node ›"
-                  + " replace-key to make a new one.");
+                  + " Replace key to make a new one.");
         }
         String text = GeneratedKeys.newKeyText(service);
         space.put(GeneratedKeys.NAME, text);
@@ -197,7 +197,7 @@ final class SshNodes {
               line == null
                   ? "Service '"
                       + service
-                      + "' has no generated key; in Operate, right-click the node › generate-key"
+                      + "' has no generated key; in Operate, right-click the node › Generate key"
                       + " to make one."
                   : "The public key of service '" + service + "': " + line);
     }

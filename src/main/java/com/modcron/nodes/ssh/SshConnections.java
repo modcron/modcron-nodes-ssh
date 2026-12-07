@@ -521,7 +521,7 @@ final class SshConnections {
           + ", but the key remembered at first connect is "
           + remembered
           + ". Nothing was sent. If the server's key was changed on purpose, in Operate,"
-          + " right-click this node › forget-host-key, or put the new fingerprint in Expected host key.";
+          + " right-click this node › Forget host key, or put the new fingerprint in Expected host key.";
     }
 
     /**
@@ -884,7 +884,7 @@ final class SshConnections {
         throw new Refused(
             "No key yet: generate one. In Operate, right-click an SSH node of service '"
                 + settings.service()
-                + "' › generate-key, then add the public key it writes to the node log to the"
+                + "' › Generate key, then add the public key it writes to the node log to the"
                 + " server's authorized_keys.");
       }
       return List.of(k);

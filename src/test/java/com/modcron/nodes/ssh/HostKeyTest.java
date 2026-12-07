@@ -94,7 +94,7 @@ class HostKeyTest {
           .contains("its host key is " + now)
           .contains("remembered at first connect is " + first)
           .contains("Nothing was sent")
-          .contains("in Operate, right-click this node › forget-host-key");
+          .contains("in Operate, right-click this node › Forget host key");
       // refused before signing in: the password never went to the server with the new key
       assertThat(server.signIns.get()).isEqualTo(signIns);
       assertThat(server.commands).containsExactly("echo hi");

@@ -48,8 +48,8 @@ public class SshCommand implements ProcessNode<SshCommand.Config> {
 
   /** Where the node types' control actions are, for their descriptions. */
   static final String ACTIONS =
-      " Its actions (in Operate, right-click the node): generate-key, replace-key and"
-          + " show-public-key, for a key Modcron generates for the service; forget-host-key, after"
+      " Its actions (in Operate, right-click the node): Generate key, Replace key and"
+          + " Show public key, for a key Modcron generates for the service; Forget host key, after"
           + " the server's key was changed on purpose.";
 
   /** The most output kept of each stream, in MiB. */

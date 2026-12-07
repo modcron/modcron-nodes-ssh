@@ -35,11 +35,11 @@ final class GeneratedKeys {
   /** The help of the service's switch. */
   static final String HELP =
       "On: the nodes sign in with an Ed25519 key Modcron generates for this service (in Operate,"
-          + " right-click one of its SSH nodes › generate-key, then add the public key the node log"
-          + " shows to the server's authorized_keys; replace-key and show-public-key are in the"
+          + " right-click one of its SSH nodes › Generate key, then add the public key the node log"
+          + " shows to the server's authorized_keys; Replace key and Show public key are in the"
           + " same menu); the Private key field is then not used. The private key is kept in the"
           + " server's encrypted secrets store with the service, never shown or exported. For a"
-          + " service of the whole server, generate-key and replace-key need a whole-server key."
+          + " service of the whole server, Generate key and Replace key need a whole-server key."
           + " Removing the service in a deploy loses its generated key for good; rolling back"
           + " brings the service back without it: generate again and update authorized_keys.";
 
@@ -84,7 +84,7 @@ final class GeneratedKeys {
       throw new NodeError(
           "The key Modcron generated for service '"
               + service
-              + "' cannot be read; in Operate, right-click an SSH node › replace-key to make a new"
+              + "' cannot be read; in Operate, right-click an SSH node › Replace key to make a new"
               + " one.");
     }
   }
@@ -133,7 +133,7 @@ final class GeneratedKeys {
               + service
               + "' is still in the plugin's data folder, where version 0.1 kept it: "
               + e.getMessage()
-              + " (in Operate, right-click an SSH node › show-public-key with a whole-server key"
+              + " (in Operate, right-click an SSH node › Show public key with a whole-server key"
               + " moves it).");
     }
     deleteOld(pluginData, service);

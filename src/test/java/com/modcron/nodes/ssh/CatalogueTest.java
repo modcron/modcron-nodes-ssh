@@ -29,10 +29,10 @@ class CatalogueTest {
       // where to find the actions, in the node's own help
       assertThat(t.description())
           .contains("in Operate, right-click the node")
-          .contains("generate-key")
-          .contains("replace-key")
-          .contains("show-public-key")
-          .contains("forget-host-key");
+          .contains("Generate key")
+          .contains("Replace key")
+          .contains("Show public key")
+          .contains("Forget host key");
       assertThat(t.controlActions())
           .extracting("name")
           .containsExactlyInAnyOrder("forget-host-key", "generate-key", "replace-key", "show-public-key");
@@ -98,13 +98,13 @@ class CatalogueTest {
       // the risk, in one sentence
       assertThat(dontCheck.help()).contains("pose as the server");
       var generated = ssh.fields().stream().filter(f -> f.name().equals("generatedKey")).findFirst().get();
-      assertThat(generated.help()).contains("in Operate, right-click one of its SSH nodes › generate-key");
+      assertThat(generated.help()).contains("in Operate, right-click one of its SSH nodes › Generate key");
       assertThat(generated.help())
           .contains(
               "Removing the service in a deploy loses its generated key for good; rolling back"
                   + " brings the service back without it: generate again and update"
                   + " authorized_keys.")
-          .contains("For a service of the whole server, generate-key and replace-key need a"
+          .contains("For a service of the whole server, Generate key and Replace key need a"
               + " whole-server key.")
           .contains("encrypted secrets store");
     } finally {

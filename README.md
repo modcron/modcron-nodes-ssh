@@ -61,13 +61,13 @@ Give a private key (pasted, or one Modcron generates), a password or both; with 
 With *Use a key Modcron generates* on, the service signs in with an Ed25519 key that Modcron makes and keeps:
 
 - Until there is one, the nodes raise the alarm "No key yet: generate one".
-- **In Operate, right-click an SSH node › `generate-key`** (a control action; the menu shows its id) on any SSH node of the service (refused in words if the service has a key). The node log shows the public key line, `ssh-ed25519 AAAA… modcron-<service>`: add it to the server's `~/.ssh/authorized_keys`.
-- **`replace-key`** (in the same menu) makes a new key (the next SSH connection signs in with it; remove the old line from `authorized_keys`). **`show-public-key`** writes the public key line to the node log again.
+- **In Operate, right-click an SSH node › Generate key** (the control action `generate-key`) on any SSH node of the service (refused in words if the service has a key). The node log shows the public key line, `ssh-ed25519 AAAA… modcron-<service>`: add it to the server's `~/.ssh/authorized_keys`.
+- **Replace key** (`replace-key`, in the same menu) makes a new key (the next SSH connection signs in with it; remove the old line from `authorized_keys`). **Show public key** (`show-public-key`) writes the public key line to the node log again.
 - The key belongs to the service: all its nodes use it. It is kept in the server's encrypted secrets store with the service (the service's own secrets, as the text of an OpenSSH private key named `key`), never shown, never in a log line, a message, an error or an export, and an import brings none. The secrets page lists it as kept by the SSH service, and the operator may delete it there: the nodes then say "No key yet" again.
-- For a service of the whole server, `generate-key` and `replace-key` need a whole-server key: called with another, they are refused in words, so one namespace's flow cannot replace the key the others use. A refused action is said in the node log and as the node's alarm.
+- For a service of the whole server, Generate key and Replace key need a whole-server key: called with another, they are refused in words, so one namespace's flow cannot replace the key the others use. A refused action is said in the node log and as the node's alarm.
 - Removing the service in a deploy loses its generated key for good; rolling back brings the service back without it: generate again and update authorized_keys.
 - A test run (simulate) makes no key and reads the one there is.
-- **From 0.1.x:** 0.1 kept the key in a file in the plugin's data folder (`generated-keys/`). At its first use it is moved into the secrets store and the file deleted. A server service's key can only be moved by an action with a whole-server key: until then the file's key is used and the node log says so once; `show-public-key` with a whole-server key moves it.
+- **From 0.1.x:** 0.1 kept the key in a file in the plugin's data folder (`generated-keys/`). At its first use it is moved into the secrets store and the file deleted. A server service's key can only be moved by an action with a whole-server key: until then the file's key is used and the node log says so once; Show public key with a whole-server key moves it.
 
 ### The host key
 
@@ -77,7 +77,7 @@ With *Use a key Modcron generates* on, the service signs in with an Ed25519 key 
 - The key is checked when an SSH connection is made. Nodes with the same settings share one SSH connection, so a change of the server's key shows at the next new connection (after a drop, or when the nodes restart), not on a connection already open.
 - A key that does not match is refused **before anything is sent** (no password, no key signature, no command), in words naming both fingerprints, and the node raises its alarm.
 - Nodes of several namespaces with the same service settings share one SSH connection, and its key is checked against the key each of them remembers: one namespace that remembers another key refuses the connection for all of them. After a key change, run `forget-host-key` in every namespace that uses the server.
-- After a server's key was changed on purpose, **in Operate, right-click an SSH node › `forget-host-key`** (also from a Control node): it forgets the remembered key of that node's server in the namespace, and the key shown at the next connect is remembered. (Node API 0.4 has no actions on services, so it is an action of the nodes.)
+- After a server's key was changed on purpose, **in Operate, right-click an SSH node › Forget host key** (`forget-host-key`; also from a Control node): it forgets the remembered key of that node's server in the namespace, and the key shown at the next connect is remembered. (Node API 0.4 has no actions on services, so it is an action of the nodes.)
 - *Don't check the host key* accepts any key; the node log says so when the node starts. Anyone who can redirect the connection can then pose as the server and receive the password, the commands and the files.
 - A server that keeps no plugin data cannot remember keys: set *Expected host key* there.
 
