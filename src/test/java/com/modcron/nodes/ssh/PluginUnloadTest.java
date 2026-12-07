@@ -125,6 +125,130 @@ class PluginUnloadTest {
     close.invoke(link);
   }
 
+  /**
+   * The plugin's own SSH server, as SFTP In and SSH In run it: listen, let a client sign in with a
+   * key, and stop.
+   */
+  static void listenOnce(ClassLoader cl) throws Exception {
+    Class<?> listener = cl.loadClass("com.modcron.nodes.ssh.SshListener");
+    Class<?> options = cl.loadClass("com.modcron.nodes.ssh.SshListener$Options");
+    Class<?> side = cl.loadClass("com.modcron.nodes.ssh.SshListener$Side");
+    Class<?> allowed = cl.loadClass("com.modcron.nodes.ssh.AllowedKeys");
+    Class<?> keys = cl.loadClass("com.modcron.nodes.ssh.GeneratedKeys");
+    var parse = allowed.getDeclaredMethod("parse", String.class);
+    parse.setAccessible(true);
+    Object allow = parse.invoke(null, TestKeys.publicLine("ed25519"));
+    var ctor = options.getDeclaredConstructors()[0];
+    ctor.setAccessible(true);
+    int port = TestClient.freePort();
+    Object opts = ctor.newInstance(port + "/tcp", allow, null, false, null, 2, 1);
+    var newKey = keys.getDeclaredMethod("newKeyText", String.class);
+    newKey.setAccessible(true);
+    var parseKey = keys.getDeclaredMethod("parse", String.class, String.class);
+    parseKey.setAccessible(true);
+    Object hostKey = parseKey.invoke(null, newKey.invoke(null, "h"), "h");
+    Object s =
+        Proxy.newProxyInstance(
+            cl,
+            new Class<?>[] {side},
+            (p, m, a) -> {
+              if (m.getName().equals("open")) {
+                return new com.modcron.node.ConnectionLease() {
+                  public boolean take(long b) {
+                    return true;
+                  }
+
+                  public void give(long b) {}
+
+                  public void close() {}
+                };
+              }
+              return null;
+            });
+    var start =
+        listener.getDeclaredMethod(
+            "start",
+            com.modcron.node.TriggerHost.class,
+            options,
+            java.security.KeyPair.class,
+            side,
+            java.util.function.Consumer.class);
+    start.setAccessible(true);
+    // a stand-in for the engine: it binds, accepts and hands each connection over, as accept does
+    java.nio.channels.ServerSocketChannel engine = java.nio.channels.ServerSocketChannel.open();
+    engine.bind(new java.net.InetSocketAddress("127.0.0.1", port));
+    com.modcron.node.SocketSource sockets =
+        new com.modcron.node.SocketSource() {
+          @Override
+          public com.modcron.node.Registration listen(
+              String socket, com.modcron.node.Framing f, com.modcron.node.SocketHandler h) {
+            throw new UnsupportedOperationException();
+          }
+
+          @Override
+          public com.modcron.node.Registration accept(
+              String socket, com.modcron.node.SocketOptions o, com.modcron.node.ConnectionHandler h) {
+            Thread.ofVirtual()
+                .start(
+                    () -> {
+                      while (engine.isOpen()) {
+                        try {
+                          var c = engine.accept();
+                          Thread.ofVirtual()
+                              .start(
+                                  () -> {
+                                    try {
+                                      h.accepted(
+                                          new com.modcron.node.AcceptedConnection() {
+                                            public com.modcron.node.SocketPeer peer() {
+                                              return null;
+                                            }
+
+                                            public java.nio.channels.SocketChannel channel() {
+                                              return c;
+                                            }
+                                          });
+                                    } catch (Exception e) {
+                                      // the session ended
+                                    } finally {
+                                      try {
+                                        c.close();
+                                      } catch (java.io.IOException e) {
+                                        // closed anyway
+                                      }
+                                    }
+                                  });
+                        } catch (java.io.IOException e) {
+                          return;
+                        }
+                      }
+                    });
+            return () -> {
+              try {
+                engine.close();
+              } catch (java.io.IOException e) {
+                // closed anyway
+              }
+            };
+          }
+        };
+    Object host =
+        Proxy.newProxyInstance(
+            PluginUnloadTest.class.getClassLoader(),
+            new Class<?>[] {com.modcron.node.TriggerHost.class},
+            (p, m, a) -> m.getName().equals("sockets") ? sockets : null);
+    Object l =
+        start.invoke(null, host, opts, hostKey, s, (java.util.function.Consumer<Object>) server -> {});
+    try (TestClient c = new TestClient();
+        var session = c.signIn(port, "u", TestKeys.pair("ed25519"), null)) {
+      assertThat(session.isAuthenticated()).isTrue();
+    } finally {
+      var close = listener.getDeclaredMethod("close");
+      close.setAccessible(true);
+      close.invoke(l);
+    }
+  }
+
   /** One plugin load, in its own frame so that no local variable keeps the loader alive. */
   static WeakReference<ClassLoader> round(URL[] urls, int port, java.nio.file.Path data) throws Exception {
     PluginLoader cl = new PluginLoader(urls);
@@ -134,6 +258,7 @@ class PluginUnloadTest {
           try {
             callOnce(cl, port, data);
             callOnce(cl, port, data);
+            listenOnce(cl);
           } catch (Throwable e) {
             failure[0] = e;
           }

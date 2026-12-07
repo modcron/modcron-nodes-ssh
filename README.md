@@ -2,7 +2,7 @@
 
 A Modcron plugin with SSH nodes: **SSH Command** runs a command on an SSH server, and **SFTP** reads, writes, lists, deletes, renames and makes files and folders there. Both sign in through an **SSH server** service, and nodes with the same service settings share one SSH connection.
 
-Package `com.modcron.nodes.ssh`, artifact `com.modcron:modcron-nodes-ssh`, plugin id `modcron-nodes-ssh`. It uses [Apache MINA SSHD](https://mina.apache.org/sshd-project/) 2.20.1, shaded into the jar and relocated under `com.modcron.ssh.shaded`, so a server or another plugin with its own copy never meets it. **Which version for which server:** 0.1.x is for Modcron 0.3.0-rc1 (Node API 0.4); 0.2.x needs Node API 0.5 (it keeps the generated key in the server's secrets store) and does not load on 0.3.0-rc1.
+Package `com.modcron.nodes.ssh`, artifact `com.modcron:modcron-nodes-ssh`, plugin id `modcron-nodes-ssh`. It uses [Apache MINA SSHD](https://mina.apache.org/sshd-project/) 2.20.1, shaded into the jar and relocated under `com.modcron.ssh.shaded`, so a server or another plugin with its own copy never meets it. **Which version for which server:** 0.1.x is for Modcron 0.3.0-rc1 (Node API 0.4); 0.2.x needs Node API 0.6 (the secrets store for the generated key, and the server's accept for SFTP In and SSH In) and does not load on 0.3.0-rc1.
 
 **Status: beta.** The plugin has been tried against a real OpenSSH 10 server (a command, an SFTP round trip, a generated key accepted by the server, a host key remembered and a changed one refused). **Not tried:** other SSH servers, RSA and ECDSA keys, arm64. Its tests run against an SSH server of their own, started on this machine. It is young: expect rough edges, and tell us what you find.
 
@@ -16,6 +16,9 @@ Both are in the palette category `ssh` (labelled "SSH").
 |---|---|---|
 | SSH Command | `ssh-command` | Runs a command and puts `{exitCode, stdout, stderr, stdoutCut, stderrCut, durationMs}` at *Result path* (`payload` by default) |
 | SFTP | `sftp` | One *Operation* per message: `read`, `write`, `list`, `delete`, `rename`, `mkdir` |
+| SFTP In | `sftp-in` | Trigger (0.2): listens for SFTP uploads; each file a client writes and closes starts a flow, the file attached |
+| SSH In | `ssh-in` | Trigger (0.2): listens for SSH commands; `ssh -p <port> user@host '<command>'` starts a flow and waits for SSH Response |
+| SSH Response | `ssh-response` | Answers the command SSH In received: standard output, standard error, exit code |
 
 Failures go to the node's error output, in words. A test run (simulate) connects to nothing: it says what would run or move (the server, the command, the path, the mode and the size), so both node types are safe to simulate.
 
@@ -39,6 +42,33 @@ Failures go to the node's error output, in words. A test run (simulate) connects
 - **list**: `[{name, size, modified, kind}]` (`kind` is `file`, `folder`, `link` or `other`), at most 10,000 entries (a larger folder is refused in words). *Pattern* is an optional glob on the name, such as `*.csv`.
 - **delete** removes a file or an empty folder; **rename** refuses a *To* that exists; a missing *Path* is an error unless *Missing is fine* (then `deleted` or `renamed` is false). **mkdir** makes one folder; with *Parents* it makes the folders on the way and a folder that is there already is fine (as `mkdir -p`).
 - *Time limit* (120 s by default): when it passes, the SFTP channel is closed and the message goes to the error output.
+
+## Modcron as an SSH server (0.2)
+
+SFTP In and SSH In make Modcron listen for SSH clients, such as a scanner that uploads what it scans, or a build that runs `ssh -p 2222 builder@modcron 'deploy web'`. Both are triggers: what a client sends starts a flow. Their messages carry what someone outside the server sent: they are marked so, and a node that would run or touch something a message names warns in the draft check.
+
+**What they share:**
+
+- *Socket*: where the node listens: one of the server's TCP sockets, or a port of its own such as `2222/tcp` where the server allows any port (`modcron.sockets.allow-any-port`). One node per socket. The server binds, accepts, limits and charges the connections, and hands each to the node: the plugin opens no port of its own. (Needs Node API 0.6.)
+- **Modcron's host key**: one per node (so each port is its own server to clients, which remember keys per host and port anyway), an Ed25519 key made the first time the node starts and kept in the node's own secrets (the server's secrets store), so clients see the same key across restarts and deploys. The node log says its fingerprint at every start, so clients can pin it. **In Operate, right-click the node › Rotate host key** (`rotate-host-key`) makes a new one, used from the next connection; clients that remembered the old one refuse the new one until they forget it.
+- **Sign-in**: *Allowed public keys*, one per line as in an `authorized_keys` file. *Also allow a password* (off by default) adds one *User name* and *Password* (the name of a secret), for devices that cannot use a key (cameras, scanners and printers often cannot). An optional *User name* must match when set. After a wrong password, the client's address must wait before it may try again: 1 s, doubling with each wrong one in a row up to 30 s; a sign-in that works starts it again (keys have no wait: they cannot be guessed, and clients offer several in turn). Refused sign-ins are written to the node log, at most a line every 10 s per address with a count: the address and the user name, or the key's fingerprint, never a password.
+- **Limits**: *Most sessions* (4 by default, at most 64) clients at once: the server turns one more away and counts it; 30 s to sign in; a session idle for 5 minutes is closed. The server charges each connection 96 KiB of its connections share (a session's own buffers measured about 80 KiB), and the node declares its SSH server and its sessions' threads (one per SFTP session).
+- **Nothing else is offered**: no shell, no port forwarding, no agent, no X11. SFTP In offers SFTP only; SSH In runs commands (`exec`) only, and nothing runs on the server: the flow decides what a command means.
+- **A test run** (simulate) opens no listener.
+
+### SFTP In
+
+- A client uploads into a folder that holds no files: it may write and close files, make folders (empty ones, kept until the node stops, at most 1,000), list them (they list empty) and rename (nothing to do: the file started its flow already). Reading and deleting are refused in words. `sftp` and WinSCP work.
+- Each file **completely written and closed** starts a flow: payload `{path, name, size, user, keyFingerprint}` (`keyFingerprint` null for a password sign-in), the file attached under its name. A file whose session ends before the client closed it starts no flow.
+- *Largest file*: 16 MiB by default, at most 256. A larger file is refused to the client as it passes the limit: "file too large: 16 MiB at most". The file is held in the server's working memory until the flow has it; a file past 1 MiB asks for the whole limit at once, waiting up to 20 s for room, so two large uploads at once take turns. Without room: "busy, try again".
+- **When the flow cannot take the file** (its inboxes are full), the client's close is refused, "busy, try again": the client knows the file did not arrive.
+
+### SSH In and SSH Response
+
+- `ssh -p <port> user@host '<command>'` starts a flow: payload `{command, user, keyFingerprint, stdin, session}`. *stdin* is what the client sent, up to *Largest input* (1 MiB by default); a client that sends nothing within a second sends none (so `ssh` without `-n` does not hang). Past the limit: "input too large".
+- **SSH Response** answers it, found by *Session* (`payload.session`): *Standard output* and *Standard error* (paths, `payload.stdout` and `payload.stderr`; text as it is, anything else as its JSON text) and an *Exit code* (0, or a number at *Exit code path*). Then the client's command ends with that code.
+- *Deadline* on SSH In (60 s): without an answer by then, the client gets exit code 124 and "No answer from the flow in time". An answer for a client that is gone, timed out or answered already goes to SSH Response's error output: "The caller is gone".
+- When the flow cannot take the command: exit code 75, "busy, try again".
 
 ## The service
 

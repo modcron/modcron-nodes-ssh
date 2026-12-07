@@ -15,9 +15,12 @@ import org.junit.jupiter.api.Test;
 class CatalogueTest {
   static final List<Class<?>> TYPES = List.of(SshCommand.class, Sftp.class);
 
+  /** The server side: the listening triggers and the node that answers SSH In. */
+  static final List<Class<?>> SERVER_TYPES = List.of(SftpIn.class, SshIn.class, SshResponse.class);
+
   @Test
   void everyNodeTypeIsDescribedAndEveryFieldHasHelp() {
-    List<NodeTypeInfo> types = load();
+    List<NodeTypeInfo> types = load(TYPES);
     assertThat(types).hasSize(2);
     for (NodeTypeInfo t : types) {
       assertThat(t.description()).as(t.id()).isNotBlank();
@@ -51,7 +54,11 @@ class CatalogueTest {
           var other = t.fields().stream().filter(x -> x.name().equals(m.group(1))).findFirst();
           assertThat(other).as(t.id() + "." + f.name() + " names a field").isPresent();
           for (String v : m.group(3).split("\\|")) {
-            assertThat(other.get().options()).as(t.id() + "." + f.name() + " " + v).contains(v);
+            if (other.get().kind().equals("boolean")) {
+              assertThat(v).as(t.id() + "." + f.name()).isIn("true", "false");
+            } else {
+              assertThat(other.get().options()).as(t.id() + "." + f.name() + " " + v).contains(v);
+            }
           }
         }
       }
@@ -150,14 +157,47 @@ class CatalogueTest {
     assertThat(index)
         .contains("com.modcron.nodes.ssh.SshCommand")
         .contains("com.modcron.nodes.ssh.Sftp")
+        .contains("com.modcron.nodes.ssh.SftpIn")
+        .contains("com.modcron.nodes.ssh.SshIn")
+        .contains("com.modcron.nodes.ssh.SshResponse")
         .contains("com.modcron.nodes.ssh.SshService");
   }
 
-  static List<NodeTypeInfo> load() {
+  @Test
+  void theServerSideIsDescribedAndTakesOutsideInput() {
+    List<NodeTypeInfo> types = load(SERVER_TYPES);
+    assertThat(types).hasSize(3);
+    for (NodeTypeInfo t : types) {
+      assertThat(t.description()).as(t.id()).isNotBlank();
+      assertThat(t.icon()).as(t.id()).isNotBlank();
+      for (var f : t.fields()) {
+        assertThat(f.help()).as(t.id() + "." + f.name()).isNotBlank();
+        assertThat(f.label()).as(t.id() + "." + f.name()).isNotBlank();
+      }
+      if (t.kind().equals("trigger")) {
+        assertThat(t.category()).isEqualTo("triggers");
+        assertThat(t.controlActions()).extracting("name").containsExactly("rotate-host-key");
+        assertThat(t.description()).contains("Rotate host key").contains("A trigger has no error output");
+        var password = t.fields().stream().filter(f -> f.name().equals("password")).findFirst().get();
+        assertThat(password.kind()).isEqualTo("secret");
+        assertThat(password.showWhen()).isEqualTo("alsoPassword=true");
+        assertThat(t.fields().stream().filter(f -> f.name().equals("alsoPassword")).findFirst().get().help())
+            .contains("cameras, scanners and printers");
+      } else {
+        assertThat(t.id()).isEqualTo("ssh-response");
+        assertThat(t.category()).isEqualTo("ssh");
+      }
+    }
+    // a trigger takes outside input: the annotation, read where the draft check reads it
+    assertThat(SftpIn.class.getAnnotation(com.modcron.node.NodeType.class).takesOutsideInput()).isTrue();
+    assertThat(SshIn.class.getAnnotation(com.modcron.node.NodeType.class).takesOutsideInput()).isTrue();
+  }
+
+  static List<NodeTypeInfo> load(List<Class<?>> list) {
     Engine engine =
         Engine.builder()
             .classPathNodeTypes(false)
-            .nodeTypes(TYPES.toArray(Class<?>[]::new))
+            .nodeTypes(list.toArray(Class<?>[]::new))
             .nodeTypes(SshService.class)
             .build();
     engine.start();

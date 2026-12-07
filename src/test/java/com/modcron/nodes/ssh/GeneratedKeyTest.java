@@ -143,7 +143,8 @@ class GeneratedKeyTest {
     try (NodeHarness h = command()) {
       // the harness's services are the server's: an action without a whole-server key is refused
       assertThatThrownBy(() -> h.perform("generate-key")).hasMessageContaining("whole-server key");
-      awaitAlarm(h, "whole-server key");
+      // said in the log (the alarm too, until the SSH connection's next try says "No key yet" again)
+      Logs.await(h, "whole-server key");
       assertThat(h.ownSecrets("box")).isEmpty();
       h.action("generate-key");
       assertThat(h.ownSecrets("box")).containsKey(GeneratedKeys.NAME);

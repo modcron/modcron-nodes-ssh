@@ -20,7 +20,7 @@
   <properties>
     <maven.compiler.release>26</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <!-- The Node API this plugin compiles against: 0.2.x needs Node API 0.5 (own secrets,
+    <!-- The Node API this plugin compiles against: 0.2.x needs Node API 0.6 (own secrets, the sockets accept,
          simulating()), not published yet; 0.1.x was built against 0.3.0-rc1's Node API 0.4.0.
          The annotation processor records the version in the jar (META-INF/modcron/node-api-version). -->
     <modcron.version>0.3.0-SNAPSHOT</modcron.version>

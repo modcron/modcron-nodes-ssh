@@ -4,6 +4,8 @@ Terms of this plugin. Modcron's own terms (message, node, service, alarm, simula
 control action) mean what Modcron's glossary says. In Modcron a **connection** is a line between two nodes, so
 these texts always say **SSH connection** in full.
 
+**Allowed public keys** — The keys that may sign in to SFTP In or SSH In, one per line as in `authorized_keys`.
+
 **Command** — The text SSH Command sends to the server to run, once per message, in the account's login shell. A
 command that may have reached the server is never sent again.
 _Avoid_: script, job
@@ -26,11 +28,18 @@ _Avoid_: managed key, Modcron key
 **Host key** — The key an SSH server proves itself with, checked before anything is sent to it.
 _Avoid_: server key, server certificate
 
+**Modcron's host key** — The Ed25519 key an SFTP In or SSH In node proves itself with to its clients, made at its first
+start and kept in the node's own secrets; `rotate-host-key` replaces it.
+
 **Operation** — What one SFTP node does with each message: read, write, list, delete, rename or mkdir.
 
 **Remembered host key** — The host key a server showed at the first connect from a namespace, kept in the plugin's
 data for that namespace, keyed by host and port, and checked at every connect after. `forget-host-key` forgets it.
 _Avoid_: known host, cached key
+
+**Session (SSH In)** — One client's command waiting for its answer, named in the message by `session`; SSH Response
+answers it once, before the deadline, or it is gone.
+_Avoid_: request, call
 
 **SSH connection** — One signed-in connection to an SSH server, shared by every node whose service has the same
 settings, kept up while any of them runs. Commands and SFTP operations each open a channel on it.
