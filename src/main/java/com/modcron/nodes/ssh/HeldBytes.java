@@ -18,8 +18,8 @@ import java.util.List;
  *
  * <p>A step first grows the one lease (alone, it may grow past the server's share when the heap has
  * room). Refused, the clients sending at once take turns: one that holds less than another gives up
- * at once, its client refused and its room given back, and the one holding most waits up to
- * {@code wait} for that room. Clients that each held part and all waited would all be refused.
+ * at once, its client refused and its room given back, and the one holding most asks again until
+ * {@code wait} ends, growing the same lease, so once it holds alone it may pass the share. Clients that each held part and all waited would all be refused.
  * Not for use by two threads at once.
  */
 final class HeldBytes implements AutoCloseable {
@@ -29,7 +29,6 @@ final class HeldBytes implements AutoCloseable {
   private final NodeMemory memory;
   private final Duration wait;
   private MemoryLease lease;
-  private final List<MemoryLease> more = new ArrayList<>();
   private final List<byte[]> chunks = new ArrayList<>();
   private long size;
   private volatile long counted;
@@ -126,27 +125,46 @@ final class HeldBytes implements AutoCloseable {
 
   private MemoryLease holdWhole(long n) throws Overloaded {
     gaveWay = false;
-    MemoryLease got;
-    try {
-      if (lease == null) {
-        HOLDING.add(this);
+    if (lease == null) {
+      HOLDING.add(this);
+      try {
         lease = memory.reserve(n);
-      } else {
-        lease.grow(n);
+      } catch (Overloaded e) {
+        if (another()) {
+          gaveWay = true;
+          throw e;
+        }
+        lease = memory.reserve(n, wait);
       }
-      got = lease;
-    } catch (Overloaded e) {
-      if (another()) {
-        gaveWay = true;
-        throw e;
-      }
-      got = memory.reserve(n, wait);
-      if (lease == null) lease = got;
-      else more.add(got);
+      counted += n;
+      return lease;
     }
-    counted += n;
-    return got;
+    // the one lease grows, also while waiting: a lease that grows while it is the only one holding
+    // may pass the server's share when the heap has room; a second reservation never could
+    long end = System.nanoTime() + wait.toNanos();
+    while (true) {
+      try {
+        lease.grow(n);
+        counted += n;
+        return lease;
+      } catch (Overloaded e) {
+        if (another()) {
+          gaveWay = true;
+          throw e;
+        }
+        if (System.nanoTime() >= end) throw e;
+        try {
+          Thread.sleep(RETRY_MILLIS);
+        } catch (InterruptedException i) {
+          Thread.currentThread().interrupt();
+          throw e;
+        }
+      }
+    }
   }
+
+  /** How often a waiting step asks again. */
+  static final long RETRY_MILLIS = 20;
 
   /** Gives all the room back and forgets the bytes. */
   @Override
@@ -157,7 +175,5 @@ final class HeldBytes implements AutoCloseable {
     size = 0;
     if (lease != null) lease.close();
     lease = null;
-    for (MemoryLease l : more) l.close();
-    more.clear();
   }
 }
