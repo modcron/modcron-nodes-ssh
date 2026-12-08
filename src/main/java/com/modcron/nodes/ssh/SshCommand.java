@@ -146,6 +146,7 @@ public class SshCommand implements ProcessNode<SshCommand.Config> {
   /** Forgets the SSH server's remembered host key in this namespace; the next connect remembers anew. */
   @ControlAction(
       value = "forget-host-key",
+      label = "Forget host key",
       description =
           "Forget the host key remembered for this node's SSH server in this namespace. Use it"
               + " after the server's key was changed on purpose; the key it shows at the next"
@@ -158,6 +159,7 @@ public class SshCommand implements ProcessNode<SshCommand.Config> {
   /** Generates an Ed25519 sign-in key for the node's service; refused if it has one. */
   @ControlAction(
       value = "generate-key",
+      label = "Generate key",
       description =
           "Generate an Ed25519 sign-in key for this node's SSH service (refused if it has one) and"
               + " write its public key to the node log, to add to the server's authorized_keys.")
@@ -169,6 +171,7 @@ public class SshCommand implements ProcessNode<SshCommand.Config> {
   /** Replaces the generated key of the node's service with a new one. */
   @ControlAction(
       value = "replace-key",
+      label = "Replace key",
       description =
           "Replace the generated key of this node's SSH service with a new one and write its"
               + " public key to the node log. The old key no longer signs in from the next SSH"
@@ -181,6 +184,7 @@ public class SshCommand implements ProcessNode<SshCommand.Config> {
   /** Writes the public key of the service's generated key to the node log. */
   @ControlAction(
       value = "show-public-key",
+      label = "Show public key",
       description = "Write the public key of this node's SSH service's generated key to the node log.")
   public void showPublicKey() {
     SshNodes.Held h = held;

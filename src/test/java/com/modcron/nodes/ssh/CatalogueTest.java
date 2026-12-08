@@ -39,6 +39,14 @@ class CatalogueTest {
       assertThat(t.controlActions())
           .extracting("name")
           .containsExactlyInAnyOrder("forget-host-key", "generate-key", "replace-key", "show-public-key");
+      // the menu's words, the same the help names
+      assertThat(t.controlActions())
+          .extracting("name", "label")
+          .containsExactlyInAnyOrder(
+              org.assertj.core.groups.Tuple.tuple("forget-host-key", "Forget host key"),
+              org.assertj.core.groups.Tuple.tuple("generate-key", "Generate key"),
+              org.assertj.core.groups.Tuple.tuple("replace-key", "Replace key"),
+              org.assertj.core.groups.Tuple.tuple("show-public-key", "Show public key"));
       var service = t.fields().stream().filter(f -> f.name().equals("service")).findFirst().get();
       assertThat(service.kind()).isEqualTo("service");
       assertThat(service.required()).isTrue();
@@ -177,6 +185,7 @@ class CatalogueTest {
       if (t.kind().equals("trigger")) {
         assertThat(t.category()).isEqualTo("triggers");
         assertThat(t.controlActions()).extracting("name").containsExactly("rotate-host-key");
+        assertThat(t.controlActions()).extracting("label").containsExactly("Rotate host key");
         assertThat(t.description()).contains("Rotate host key").contains("A trigger has no error output");
         var password = t.fields().stream().filter(f -> f.name().equals("password")).findFirst().get();
         assertThat(password.kind()).isEqualTo("secret");

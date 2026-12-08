@@ -165,6 +165,7 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
   /** Makes a new SSH host key for this node. */
   @ControlAction(
       value = "rotate-host-key",
+      label = "Rotate host key",
       description =
           "Make a new SSH host key for this node, used from the next connection. Clients that"
               + " remembered the old one refuse the new one until they forget it.")
