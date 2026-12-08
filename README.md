@@ -68,6 +68,8 @@ With *Use a key Modcron generates* on, the service signs in with an Ed25519 key 
 - Removing the service in a deploy loses its generated key for good; rolling back brings the service back without it: generate again and update authorized_keys.
 - A test run (simulate) makes no key and reads the one there is.
 - **From 0.1.x:** 0.1 kept the key in a file in the plugin's data folder (`generated-keys/`). At its first use it is moved into the secrets store and the file deleted. A server service's key can only be moved by an action with a whole-server key: until then the file's key is used and the node log says so once; Show public key with a whole-server key moves it.
+- 0.1 kept a server service's key once per namespace that generated one; 0.2 keeps one per service. The first namespace to use it moves its key, and the other namespaces' files are deleted at their next use, each with a line in the node log: remove those keys' lines (ending `modcron-<service>`) from the server's `authorized_keys`.
+- Going back to 0.1 after the move finds no key file ("No key yet"): generate a new key there, or stay on 0.2.
 
 ### The host key
 

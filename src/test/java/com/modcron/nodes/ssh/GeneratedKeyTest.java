@@ -346,6 +346,23 @@ class GeneratedKeyTest {
     assertThat(old).doesNotExist();
     assertThat(kept).containsEntry(GeneratedKeys.NAME, "KEYTEXT");
     assertThat(GeneratedKeys.load(space, folder, "svc").text()).isEqualTo("KEYTEXT");
+    // a move cut short after the put, in this namespace: the file holds the kept key itself, so it
+    // is deleted quietly (removing its authorized_keys line would lock the service out)
+    Files.writeString(old, "KEYTEXT");
+    f = GeneratedKeys.load(space, folder, "svc");
+    assertThat(f.text()).isEqualTo("KEYTEXT");
+    assertThat(f.note()).isNull();
+    assertThat(old).doesNotExist();
+    // another namespace's 0.1 file beside the kept key: deleted, and said
+    Path other = TestServer.tempFolder("pd2");
+    Path otherOld = GeneratedKeys.oldFile(other, "svc");
+    Files.createDirectories(otherOld.getParent());
+    Files.writeString(otherOld, "OTHERKEY");
+    f = GeneratedKeys.load(space, other, "svc");
+    assertThat(f.text()).isEqualTo("KEYTEXT");
+    assertThat(f.note()).contains("Deleted the key file version 0.1").contains("modcron-svc");
+    assertThat(otherOld).doesNotExist();
+    assertThat(GeneratedKeys.load(space, other, "svc").note()).isNull(); // said once: the file is gone
     kept.clear();
     assertThat(GeneratedKeys.load(space, folder, "svc")).isNull(); // none kept, no file left
   }

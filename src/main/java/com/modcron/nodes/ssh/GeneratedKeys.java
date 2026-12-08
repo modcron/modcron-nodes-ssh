@@ -107,7 +107,24 @@ final class GeneratedKeys {
   static Found load(OwnSecrets space, Path pluginData, String service) throws NodeError {
     var kept = space.get(NAME);
     if (kept.isPresent()) {
-      deleteOld(pluginData, service); // a move cut short after the put
+      // a move cut short after the put (the same key: deleted quietly), or another namespace's
+      // 0.1 key of a shared server service (another key: deleted, and its authorized_keys line
+      // is no longer needed)
+      String old = readOld(pluginData, service);
+      if (old != null && sameKey(old, kept.get(), service)) {
+        deleteOld(pluginData, service);
+        return new Found(kept.get(), null);
+      }
+      if (old != null && deleteOld(pluginData, service)) {
+        return new Found(
+            kept.get(),
+            "Deleted the key file version 0.1 kept for service '"
+                + service
+                + "' in this namespace: the service signs in with the one key in the secrets store"
+                + " now. If that file's key was in a server's authorized_keys (a line ending "
+                + comment(service)
+                + "), remove that line there.");
+      }
       return new Found(kept.get(), null);
     }
     if (pluginData == null) return null;
@@ -140,13 +157,36 @@ final class GeneratedKeys {
     return new Found(text, null);
   }
 
-  /** Deletes version 0.1's file of the service's key, if there is one. */
-  static void deleteOld(Path pluginData, String service) {
-    if (pluginData == null) return;
+  /** Version 0.1's key file of the service, or null if there is none or it cannot be read. */
+  private static String readOld(Path pluginData, String service) {
+    if (pluginData == null) return null;
+    Path old = oldFile(pluginData, service);
+    if (!Files.isRegularFile(old)) return null;
     try {
-      Files.deleteIfExists(oldFile(pluginData, service));
+      return Files.readString(old, StandardCharsets.US_ASCII);
     } catch (IOException e) {
-      // tried again at the next use
+      return null;
+    }
+  }
+
+  /** Whether two key texts hold the same key (the same text, or the same public key). */
+  private static boolean sameKey(String a, String b, String service) {
+    if (a.strip().equals(b.strip())) return true;
+    try {
+      return java.util.Arrays.equals(
+          parse(a, service).getPublic().getEncoded(), parse(b, service).getPublic().getEncoded());
+    } catch (NodeError | RuntimeException e) {
+      return false;
+    }
+  }
+
+  /** Deletes version 0.1's file of the service's key; whether there was one. */
+  static boolean deleteOld(Path pluginData, String service) {
+    if (pluginData == null) return false;
+    try {
+      return Files.deleteIfExists(oldFile(pluginData, service));
+    } catch (IOException e) {
+      return false; // tried again at the next use
     }
   }
 }
