@@ -19,8 +19,8 @@ import java.util.List;
  * <p>A step first grows the one lease (alone, it may grow past the server's share when the heap has
  * room). Refused, the clients sending at once take turns: one that holds less than another gives up
  * at once, its client refused and its room given back, and the one holding most asks again until
- * {@code wait} ends (at growing pauses), growing the same lease, so once it holds alone it may pass
- * the share. Clients that each held part and all waited would all be refused.
+ * {@code wait} ends (one wait at the server, not many asks), growing the same lease, so once it
+ * holds alone it may pass the share. Clients that each held part and all waited would all be refused.
  * Not for use by two threads at once.
  */
 final class HeldBytes implements AutoCloseable {
@@ -126,55 +126,37 @@ final class HeldBytes implements AutoCloseable {
 
   private MemoryLease holdWhole(long n) throws Overloaded {
     gaveWay = false;
-    if (lease == null) {
-      HOLDING.add(this);
-      try {
-        lease = memory.reserve(n);
-      } catch (Overloaded e) {
-        if (another()) {
-          gaveWay = true;
-          throw e;
-        }
-        lease = memory.reserve(n, wait);
+    // Turn-taking. Only one client waits for room at a time, and only the one holding most: a
+    // client holding less than another, or finding another waiting, asks once without waiting and,
+    // refused, gives way at once (its client refused, its room given back), which is what lets the
+    // waiting one have room. Several waiting at once would each hold part and all be refused at
+    // the end. One wait is one refusal at the server, however long it lasts. (The server does not
+    // keep a waiting client's turn: a plain ask by another can succeed meanwhile, and the next ask
+    // by that one then finds this one waiting and gives way.)
+    boolean waits = !another() && WAITING.compareAndSet(false, true);
+    try {
+      if (lease == null) {
+        HOLDING.add(this);
+        lease = waits ? memory.reserve(n, wait) : memory.reserve(n);
+      } else {
+        // the one lease grows, also while waiting: a lease that grows while it is the only one
+        // holding may pass the server's share when the heap has room; a second reservation never could
+        if (waits) lease.grow(n, wait);
+        else lease.grow(n);
       }
-      counted += n;
-      return lease;
+    } catch (Overloaded e) {
+      gaveWay = !waits;
+      throw e;
+    } finally {
+      if (waits) WAITING.set(false);
     }
-    // the one lease grows, also while waiting: a lease that grows while it is the only one holding
-    // may pass the server's share when the heap has room; a second reservation never could
-    long end = System.nanoTime() + wait.toNanos();
-    long pause = RETRY_FIRST_MILLIS;
-    while (true) {
-      try {
-        lease.grow(n);
-        counted += n;
-        return lease;
-      } catch (Overloaded e) {
-        if (another()) {
-          gaveWay = true;
-          throw e;
-        }
-        long left = (end - System.nanoTime()) / 1_000_000;
-        if (left <= 0) throw e;
-        try {
-          Thread.sleep(Math.min(pause, left));
-          pause = Math.min(RETRY_MAX_MILLIS, pause * 2);
-        } catch (InterruptedException i) {
-          Thread.currentThread().interrupt();
-          throw e;
-        }
-      }
-    }
+    counted += n;
+    return lease;
   }
 
-  /**
-   * How long a waiting step waits before it asks again: 20 ms, doubling to 1 s. Each ask the server
-   * refuses counts in its refusals, so a waiting upload asks about 25 times in its 20 s, not a
-   * thousand.
-   */
-  static final long RETRY_FIRST_MILLIS = 20;
-
-  static final long RETRY_MAX_MILLIS = 1000;
+  /** Whether a client of this plugin is waiting for room now. */
+  private static final java.util.concurrent.atomic.AtomicBoolean WAITING =
+      new java.util.concurrent.atomic.AtomicBoolean();
 
   /** Gives all the room back and forgets the bytes. */
   @Override
