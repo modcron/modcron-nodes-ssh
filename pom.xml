@@ -1,0 +1,226 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.modcron</groupId>
+  <artifactId>modcron-nodes-ssh</artifactId>
+  <version>0.1.1</version>
+  <name>Modcron SSH nodes</name>
+  <description>SSH nodes (run a command, move files with SFTP) as a Modcron plugin jar.</description>
+
+  <url>https://github.com/modcron/modcron-nodes-ssh</url>
+  <licenses>
+    <license>
+      <name>Apache License, Version 2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
+
+  <properties>
+    <maven.compiler.release>26</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <!-- The Node API this plugin compiles against. Modcron 0.3.0-rc1 carries Node API 0.4.0; the
+         annotation processor records the Node API version in the jar (META-INF/modcron/node-api-version). -->
+    <modcron.version>0.3.0-SNAPSHOT</modcron.version>
+    <jackson.version>3.3.0</jackson.version>
+    <sshd.version>2.20.1</sshd.version>
+    <slf4j.version>1.7.36</slf4j.version>
+    <asm.version>9.11.1</asm.version>
+  </properties>
+
+  <dependencies>
+    <!-- Compiled against the Node API only; the server provides it and Jackson at run time. -->
+    <dependency>
+      <groupId>com.modcron</groupId>
+      <artifactId>modcron-node-api</artifactId>
+      <version>${modcron.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>tools.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>${jackson.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <!-- Apache MINA SSHD and its logging API: shaded into the jar and relocated under
+         com.modcron.ssh.shaded, so a server or another plugin with its own copy never meets ours. -->
+    <dependency>
+      <groupId>org.apache.sshd</groupId>
+      <artifactId>sshd-core</artifactId>
+      <version>${sshd.version}</version>
+      <exclusions>
+        <!-- a Commons Logging bridge nothing here uses -->
+        <exclusion><groupId>org.slf4j</groupId><artifactId>jcl-over-slf4j</artifactId></exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.sshd</groupId>
+      <artifactId>sshd-sftp</artifactId>
+      <version>${sshd.version}</version>
+      <exclusions>
+        <exclusion><groupId>org.slf4j</groupId><artifactId>jcl-over-slf4j</artifactId></exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+      <version>${slf4j.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.modcron</groupId>
+      <artifactId>modcron-engine</artifactId>
+      <version>${modcron.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.modcron</groupId>
+      <artifactId>modcron-node-testing</artifactId>
+      <version>${modcron.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>6.1.3</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.assertj</groupId>
+      <artifactId>assertj-core</artifactId>
+      <version>3.27.7</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <resources>
+      <resource><directory>src/main/resources</directory></resource>
+      <!-- the licences travel in the jar -->
+      <resource><directory>${project.basedir}</directory><targetPath>META-INF</targetPath><includes><include>LICENSE</include><include>NOTICE</include></includes></resource>
+      <resource><directory>${project.basedir}</directory><targetPath>META-INF</targetPath><includes><include>LICENSES/*</include></includes></resource>
+    </resources>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.16.0</version>
+        <configuration>
+          <release>26</release>
+          <parameters>true</parameters>
+          <!-- Java 23+ needs this for the Node API's annotation processor, which writes
+               META-INF/modcron/node-types and META-INF/modcron/node-api-version. -->
+          <proc>full</proc>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.6.1</version>
+        <configuration>
+          <!-- PluginUnloadTest counts the JVM's shutdown hooks when it fails -->
+          <argLine>--add-opens java.base/java.lang=ALL-UNNAMED</argLine>
+        </configuration>
+      </plugin>
+      <plugin>
+        <!-- JarContentsIT checks the shaded jar itself, after package: its licence texts, the
+             descriptor, the relocation -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <version>3.6.1</version>
+        <executions>
+          <execution>
+            <goals><goal>integration-test</goal><goal>verify</goal></goals>
+          </execution>
+        </executions>
+        <configuration>
+          <systemPropertyVariables>
+            <plugin.jar>${project.build.directory}/${project.build.finalName}.jar</plugin.jar>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-shade-plugin</artifactId>
+        <version>3.6.0</version>
+        <dependencies>
+          <!-- Relocating rewrites class files: the plugin's own ASM is too old for Java 26 class files. -->
+          <dependency><groupId>org.ow2.asm</groupId><artifactId>asm</artifactId><version>${asm.version}</version></dependency>
+          <dependency><groupId>org.ow2.asm</groupId><artifactId>asm-commons</artifactId><version>${asm.version}</version></dependency>
+        </dependencies>
+        <executions>
+          <execution>
+            <phase>package</phase>
+            <goals><goal>shade</goal></goals>
+            <configuration>
+              <createDependencyReducedPom>false</createDependencyReducedPom>
+              <transformers>
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+              </transformers>
+              <relocations>
+                <relocation>
+                  <pattern>org.apache.sshd</pattern>
+                  <shadedPattern>com.modcron.ssh.shaded.sshd</shadedPattern>
+                </relocation>
+                <relocation>
+                  <pattern>org.slf4j</pattern>
+                  <shadedPattern>com.modcron.ssh.shaded.slf4j</shadedPattern>
+                </relocation>
+              </relocations>
+              <filters>
+                <!-- Filters name the bundled libraries only, never *:*: a *:* filter matches this
+                     project's own artifact too, and it then lost its own META-INF/LICENSE and
+                     NOTICE (0.1.0). The libraries' module descriptors name the unrelocated packages;
+                     their LICENSE and NOTICE texts are in META-INF/LICENSES/ instead. -->
+                <filter>
+                  <artifact>org.apache.sshd:*</artifact>
+                  <excludes>
+                    <exclude>module-info.class</exclude>
+                    <exclude>META-INF/versions/*/module-info.class</exclude>
+                    <exclude>META-INF/*.SF</exclude><exclude>META-INF/*.DSA</exclude><exclude>META-INF/*.RSA</exclude>
+                    <exclude>META-INF/LICENSE</exclude><exclude>META-INF/LICENSE.txt</exclude>
+                    <exclude>META-INF/NOTICE</exclude><exclude>META-INF/NOTICE.txt</exclude>
+                    <exclude>META-INF/DEPENDENCIES</exclude>
+                    <exclude>META-INF/maven/**</exclude>
+                    <!-- the SFTP library offers itself as a JDK file system: not used here, and a
+                         server listing file systems must never find (and keep) the plugin's loader -->
+                    <exclude>META-INF/services/java.nio.file.spi.FileSystemProvider</exclude>
+                  </excludes>
+                </filter>
+                <filter>
+                  <artifact>org.slf4j:*</artifact>
+                  <excludes>
+                    <exclude>module-info.class</exclude>
+                    <exclude>META-INF/versions/*/module-info.class</exclude>
+                    <exclude>META-INF/LICENSE</exclude><exclude>META-INF/LICENSE.txt</exclude>
+                    <exclude>META-INF/NOTICE</exclude><exclude>META-INF/NOTICE.txt</exclude>
+                    <exclude>META-INF/maven/**</exclude>
+                  </excludes>
+                </filter>
+              </filters>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <!-- The plugin descriptor: manifest entries written from this pom at every build, so the plugin
+             version is typed once. The server reads them without loading a class. The Node API version
+             itself is recorded by the Node API's annotation processor (META-INF/modcron/node-api-version). -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>3.5.1</version>
+        <configuration>
+          <archive>
+            <manifestEntries>
+              <Modcron-Plugin-Id>${project.artifactId}</Modcron-Plugin-Id>
+              <Modcron-Plugin-Name>${project.name}</Modcron-Plugin-Name>
+              <Modcron-Plugin-Version>${project.version}</Modcron-Plugin-Version>
+              <Modcron-Node-API-Version>${modcron.version}</Modcron-Node-API-Version>
+              <Modcron-Plugin-Repository>modcron/modcron-nodes-ssh</Modcron-Plugin-Repository>
+            </manifestEntries>
+          </archive>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

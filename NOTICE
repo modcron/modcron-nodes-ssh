@@ -1,0 +1,22 @@
+Modcron SSH nodes
+Copyright 2026 Luumo Factory Limited
+
+This product is a plugin for Modcron and is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party software bundled in the plugin jar (shaded in and relocated under com.modcron.ssh.shaded; each is
+under its own licence, texts in META-INF/LICENSES/):
+
+  Apache MINA SSHD 2.20.1 (org.apache.sshd:sshd-common, sshd-core, sshd-sftp)
+    Copyright 2008-2026 The Apache Software Foundation. Apache License 2.0. Its NOTICE says:
+      "This product includes software developed at The Apache Software Foundation (http://www.apache.org/)."
+    Relocated to com.modcron.ssh.shaded.sshd. See LICENSES/Apache-MINA-SSHD-Apache-2.0.txt.
+    https://mina.apache.org/sshd-project/
+  jBCrypt, as included in Apache MINA SSHD (its OpenSSH key passphrase support)
+    Copyright (c) 2006 Damien Miller. ISC licence. See LICENSES/jBCrypt-ISC.txt.
+  SLF4J API 1.7.36 (org.slf4j:slf4j-api, the logging API Apache MINA SSHD uses)
+    Copyright (c) 2004-2022 QOS.ch Sarl. MIT licence. Relocated to com.modcron.ssh.shaded.slf4j; the plugin binds it
+    to no output (com.modcron.ssh.shaded.slf4j.impl.StaticLoggerBinder, this plugin's own code).
+    See LICENSES/slf4j-MIT.txt. https://www.slf4j.org
+
+Ed25519 keys use the Java runtime's own EdDSA (the SunEC provider); no other crypto provider is bundled. The Modcron
+Node API and Jackson are provided by the Modcron server that loads the plugin and are not part of this jar.
