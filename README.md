@@ -60,8 +60,9 @@ SFTP In and SSH In make Modcron listen for SSH clients, such as a scanner that u
 
 - A client uploads into a folder that holds no files: it may write and close files, make folders (empty ones, kept until the node stops, at most 1,000), list them (they list empty) and rename (nothing to do: the file started its flow already). Reading and deleting are refused in words. `sftp` and WinSCP work.
 - Each file **completely written and closed** starts a flow: payload `{path, name, size, user, keyFingerprint}` (`keyFingerprint` null for a password sign-in), the file attached under its name. A file whose session ends before the client closed it starts no flow.
-- *Largest file*: 16 MiB by default, at most 256. A larger file is refused to the client as it passes the limit: "file too large: 16 MiB at most". The file is held in the server's working memory until the flow has it; a file past 1 MiB asks for the whole limit at once, waiting up to 20 s for room, so two large uploads at once take turns. Without room: "busy, try again".
+- *Largest file*: 16 MiB by default, at most 256. A larger file is refused to the client as it passes the limit: "file too large: 16 MiB at most". The file is held in the server's working memory until the flow has it; a file past 1 MiB asks for the whole limit at once, waiting up to 20 s for room, so two large uploads at once take turns. Without room: "busy, try again shortly: the server is short of working memory for a file of up to 16 MiB".
 - **When the flow cannot take the file** (its inboxes are full), the client's close is refused, "busy, try again": the client knows the file did not arrive.
+- **Every refused upload is also said in the node log** (at most one line every 10 s, with how many more since): many clients, OpenSSH's `sftp` among them, show only "Failure", not the words.
 
 ### SSH In and SSH Response
 

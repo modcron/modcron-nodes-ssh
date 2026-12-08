@@ -102,7 +102,87 @@ class SftpInTest {
             .hasMessageContaining("file too large: 1 MiB at most");
       }
       h.expectNothing(Duration.ofMillis(300));
+      // also in the node log: OpenSSH's sftp shows the client only "Failure"
+      assertThat(Logs.await(h, "Refused the upload of '/big.bin' from 127.0.0.1 (scanner)"))
+          .contains("file too large: 1 MiB at most");
     }
+  }
+
+  @Test
+  void limitTestAnUploadWithNoRoomInWorkingMemoryIsRefusedInWordsToTheClientAndInTheLog()
+      throws Exception {
+    var logs = new com.modcron.engine.spi.InMemoryLogRepository(100, 100, 1000, 100);
+    var engine =
+        com.modcron.engine.Engine.builder()
+            .classPathNodeTypes(false)
+            .nodeTypes(SftpIn.class, TestFlow.Sink.class)
+            .ownSecrets(new com.modcron.engine.spi.OwnSecretsStore.InMemory())
+            .socketsAnyPort(true, "127.0.0.1", Map.of())
+            .logRepository(logs)
+            // 64 KiB of working memory, and nothing larger given alone: a 1 MiB file has no room
+            .workBytes(64 * 1024, Long.MAX_VALUE / 4)
+            .build();
+    engine.start();
+    try {
+      String ns = engine.configure().draft().configuration().namespaces().getFirst().id();
+      engine
+          .configure()
+          .putFlow(
+              new com.modcron.engine.configuration.Flow(
+                  "f",
+                  ns,
+                  "f",
+                  "",
+                  java.util.List.of(
+                      TestFlow.node(
+                          "up",
+                          "sftp-in",
+                          Map.of(
+                              "socket", port + "/tcp",
+                              "allowedKeys", TestKeys.publicLine("ed25519"),
+                              "largestFileMib", 4)),
+                      TestFlow.node("sink", "ssh-test-sink", Map.of("key", "no-room"))),
+                  java.util.List.of(TestFlow.wire("up", "out", "sink")),
+                  java.util.List.of()));
+      engine.configure().deploy("test");
+      SmallHeapServerMain.awaitListening(port);
+      try (ClientSession s = client.signIn(port, "scanner", TestKeys.pair("ed25519"), null);
+          SftpClient f = sftp(s)) {
+        assertThatThrownBy(
+                () -> {
+                  try (OutputStream out = f.write("/scan.pdf")) {
+                    out.write(new byte[1 << 20]);
+                  }
+                })
+            .hasMessageContaining(
+                "busy, try again shortly: the server is short of working memory for a file of up"
+                    + " to 4 MiB");
+      }
+      String line = null;
+      long end = System.nanoTime() + 10_000_000_000L;
+      while (line == null && System.nanoTime() < end) {
+        line =
+            logs.lines(com.modcron.engine.LogQuery.all(1000)).stream()
+                .map(com.modcron.engine.LogLine::text)
+                .filter(t -> t.startsWith("Refused the upload of '/scan.pdf' from 127.0.0.1 (scanner)"))
+                .findFirst()
+                .orElse(null);
+        Thread.sleep(20);
+      }
+      assertThat(line).contains("short of working memory");
+      assertThat(TestFlow.Sink.of("no-room").poll(300, java.util.concurrent.TimeUnit.MILLISECONDS)).isNull();
+    } finally {
+      engine.shutdown(Duration.ofSeconds(5));
+    }
+  }
+
+  @Test
+  void refusedUploadsAreSaidAtMostOnceEveryTenSeconds() {
+    var r = new SftpIn.RefusedUploads();
+    assertThat(r.line("10.0.0.1", "cam", "'/a'", "busy, try again"))
+        .isEqualTo("Refused the upload of '/a' from 10.0.0.1 (cam): busy, try again.");
+    assertThat(r.line("10.0.0.2", "cam", "'/b'", "busy, try again")).isNull();
+    assertThat(r.line("10.0.0.2", "cam", "'/c'", "busy, try again")).isNull();
   }
 
   @Test

@@ -117,6 +117,42 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
           Integer largestFileMib) {}
 
   private volatile SshListener listener;
+
+  /** Refused uploads, said in the node log: OpenSSH's sftp shows the client only "Failure". */
+  private final RefusedUploads refusedUploads = new RefusedUploads();
+
+  /**
+   * Says refused uploads in the node log, at most one line every 10 s, with how many more were
+   * refused since the last line. The client gets the same words in the SFTP status, but common
+   * clients show only the status code.
+   */
+  static final class RefusedUploads {
+    private long saidAt = Long.MIN_VALUE;
+    private long more;
+
+    /** The line to log now, or null when one was logged in the last 10 s. */
+    synchronized String line(String from, String user, String file, String why) {
+      long now = System.nanoTime();
+      if (saidAt != Long.MIN_VALUE && now - saidAt < 10_000_000_000L) {
+        more++;
+        return null;
+      }
+      String l =
+          "Refused the upload of "
+              + file
+              + " from "
+              + from
+              + " ("
+              + user
+              + "): "
+              + why
+              + (more > 0 ? "; " + more + " more refused since the last line" : "")
+              + ".";
+      saidAt = now;
+      more = 0;
+      return l;
+    }
+  }
   private volatile Path root;
 
   @Override
@@ -332,9 +368,7 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
       long end = position + n;
       if (end > limit) {
         drop();
-        throw new Said(
-            SftpConstants.SSH_FX_FAILURE,
-            "file too large: " + (limit >> 20) + " MiB at most");
+        throw refuse("file too large: " + (limit >> 20) + " MiB at most");
       }
       if (end > bytes.length) grow(end);
       src.get(bytes, (int) position, n);
@@ -369,9 +403,7 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
         }
       } catch (Overloaded e) {
         drop();
-        throw new Said(
-            SftpConstants.SSH_FX_FAILURE,
-            "busy, try again: the server has no memory for this file now");
+        throw refuse(noMemory());
       }
       bytes = java.util.Arrays.copyOf(bytes, (int) want);
     }
@@ -396,9 +428,15 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
           else lease.grow(size + 16);
         } catch (Overloaded e) {
           drop();
-          throw new Said(SftpConstants.SSH_FX_FAILURE, "busy, try again: the server has no memory for this file now");
+          throw refuse(noMemory());
         }
         content = java.util.Arrays.copyOf(bytes, (int) size);
+      }
+      try {
+        if (lease == null) lease = host.memory().reserve(16); // an empty file: its attachment's own
+      } catch (Overloaded e) {
+        drop();
+        throw refuse(noMemory());
       }
       bytes = null;
       ObjectNode p = host.json().objectNode();
@@ -410,16 +448,34 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
       if (fp == null) p.putNull("keyFingerprint");
       else p.put("keyFingerprint", fp);
       Message m = host.newMessage(p);
-      if (lease == null) lease = host.memory().reserve(16);
       Attachment a = lease.attachment(name, Sftp.contentType(name), content);
       try {
         host.emit("out", m.withAttachment(a));
       } catch (TriggerDisabled e) { // Overloaded too: the flow is busy
-        throw new Said(SftpConstants.SSH_FX_FAILURE, "busy, try again: the flow cannot take this file now");
+        throw refuse("busy, try again: the flow cannot take this file now");
       } finally {
         lease.close();
         lease = null;
       }
+    }
+
+    /** The words for no room in the server's working memory, with the size it asked room for. */
+    private String noMemory() {
+      return "busy, try again shortly: the server is short of working memory for a file of up to "
+          + (limit >> 20)
+          + " MiB";
+    }
+
+    /** A refusal in words: to the client in the SFTP status, and in the node log. */
+    private Said refuse(String words) {
+      String line =
+          refusedUploads.line(
+              SshListener.address(session),
+              SshListener.safe(SshListener.user(session)),
+              "'" + SshListener.safe(file.toString()) + "'",
+              words);
+      if (line != null) SshConnections.safely(() -> host.log().warn(line));
+      return new Said(SftpConstants.SSH_FX_FAILURE, words);
     }
 
     private void drop() {

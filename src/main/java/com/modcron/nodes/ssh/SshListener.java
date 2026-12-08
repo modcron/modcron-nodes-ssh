@@ -236,7 +236,7 @@ final class SshListener implements AutoCloseable {
     return options.user() == null || options.user().isBlank() || options.user().strip().equals(user);
   }
 
-  private static String safe(String s) {
+  static String safe(String s) {
     String t = s == null ? "" : s.replaceAll("\\p{Cntrl}", "?");
     return t.length() > 40 ? t.substring(0, 40) + "…" : t;
   }
