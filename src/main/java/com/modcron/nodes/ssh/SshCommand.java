@@ -205,7 +205,7 @@ public class SshCommand implements ProcessNode<SshCommand.Config> {
     try {
       command = Path.render(c.command(), in);
     } catch (IllegalArgumentException e) {
-      throw new NodeError("Bad template in Command: " + e.getMessage(), e);
+      throw new NodeError("Bad template in Command: " + Why.of(e), e);
     }
     if (command == null || command.isBlank()) {
       throw new NodeError("The command is empty once the message is filled in.");
@@ -314,7 +314,7 @@ public class SshCommand implements ProcessNode<SshCommand.Config> {
       try {
         done = Path.parse(resultPath).write(in, result);
       } catch (IllegalArgumentException e) {
-        throw new NodeError("Bad result path: " + e.getMessage(), e);
+        throw new NodeError("Bad result path: " + Why.of(e), e);
       }
       boolean failed = exit == null || exit != 0;
       if (failed && Boolean.TRUE.equals(c.nonZeroIsError())) {
@@ -398,7 +398,7 @@ public class SshCommand implements ProcessNode<SshCommand.Config> {
     try {
       return Outputs.to("out", Path.parse(resultPath).write(in, preview));
     } catch (IllegalArgumentException e) {
-      throw new NodeError("Bad result path: " + e.getMessage(), e);
+      throw new NodeError("Bad result path: " + Why.of(e), e);
     }
   }
 
@@ -408,7 +408,7 @@ public class SshCommand implements ProcessNode<SshCommand.Config> {
     try {
       v = Path.parse(c.stdinPath()).read(in);
     } catch (IllegalArgumentException e) {
-      throw new NodeError("Bad standard input path: " + e.getMessage(), e);
+      throw new NodeError("Bad standard input path: " + Why.of(e), e);
     }
     if (v == null || v.isNull() || v.isMissingNode()) return new byte[0];
     String text = v.isString() ? v.asString() : v.toString();

@@ -459,7 +459,7 @@ final class SshConnections {
         try {
           expected = HostKeys.parseExpected(settings.expectedHostKey());
         } catch (IllegalArgumentException e) {
-          hostKeyRefusal = e.getMessage() + " Nothing was sent to " + settings.server() + ".";
+          hostKeyRefusal = Why.of(e) + " Nothing was sent to " + settings.server() + ".";
           return false;
         }
         if (expected.matches(key)) return true;
@@ -492,7 +492,7 @@ final class SshConnections {
               "Could not read the remembered host key of "
                   + settings.server()
                   + " ("
-                  + e.getMessage()
+                  + Why.of(e)
                   + "). Nothing was sent.";
           return false;
         }
@@ -566,7 +566,7 @@ final class SshConnections {
         return "Could not remember the host key of "
             + settings.server()
             + " in this namespace's plugin data ("
-            + e.getMessage()
+            + Why.of(e)
             + ").";
       }
     }
@@ -618,7 +618,7 @@ final class SshConnections {
               "This server has no room for the SSH connection to "
                   + settings.server()
                   + ": "
-                  + e.getMessage()
+                  + Why.of(e)
                   + " Trying again in "
                   + seconds(wait)
                   + " s.",
@@ -666,7 +666,7 @@ final class SshConnections {
                   + " s"
                   + (tries > 1 ? " (" + tries + " tries since " + utc(since) + ")" : "")
                   + ".";
-          failed(e.getMessage() + retry, e.getMessage() + retry);
+          failed(Why.of(e) + retry, Why.of(e) + retry);
           closeLease(lease);
           if (!pause(wait)) return;
           continue;
@@ -796,7 +796,7 @@ final class SshConnections {
         try {
           keys = PrivateKeys.load(settings.privateKey(), settings.passphrase());
         } catch (PrivateKeys.Unreadable e) {
-          throw new Refused(e.getMessage() + " (SSH service for " + settings.address() + ")");
+          throw new Refused(Why.of(e) + " (SSH service for " + settings.address() + ")");
         }
       }
       boolean password = settings.password() != null && !settings.password().isEmpty();

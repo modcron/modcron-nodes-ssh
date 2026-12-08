@@ -91,7 +91,7 @@ public class SshResponse implements ProcessNode<SshResponse.Config> {
     try {
       return Path.parse(p).read(in);
     } catch (IllegalArgumentException e) {
-      throw new NodeError("Bad path " + p + ": " + e.getMessage());
+      throw new NodeError("Bad path " + p + ": " + Why.of(e));
     }
   }
 

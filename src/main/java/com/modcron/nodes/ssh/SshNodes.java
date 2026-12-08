@@ -126,7 +126,7 @@ final class SshNodes {
                         + "; the key it shows at the next connect is remembered."
                     : "No host key of " + settings.server() + " was remembered; nothing to forget.");
       } catch (IOException e) {
-        host.log().warn("Could not forget the host key of " + settings.server() + ": " + e.getMessage());
+        host.log().warn("Could not forget the host key of " + settings.server() + ": " + Why.of(e));
         return;
       }
       SshConnections.tryAgainNow(settings);
@@ -150,7 +150,7 @@ final class SshNodes {
         GeneratedKeys.deleteOld(folder, service);
         line = GeneratedKeys.publicLine(GeneratedKeys.parse(text, service), service);
       } catch (NodeError e) {
-        refuse("Could not keep a generated key for service '" + service + "': " + e.getMessage());
+        refuse("Could not keep a generated key for service '" + service + "': " + Why.of(e));
         return;
       }
       host.log()
@@ -188,7 +188,7 @@ final class SshNodes {
         found = GeneratedKeys.load(host.ownSecrets(service), folder, service);
         if (found != null) line = GeneratedKeys.publicLine(GeneratedKeys.parse(found.text(), service), service);
       } catch (NodeError e) {
-        host.log().warn(e.getMessage());
+        host.log().warn(Why.of(e));
         return;
       }
       if (found != null && found.note() != null) host.log().warn(found.note());

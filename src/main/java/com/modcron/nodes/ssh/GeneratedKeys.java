@@ -149,7 +149,7 @@ final class GeneratedKeys {
           "The key Modcron generated for service '"
               + service
               + "' is still in the plugin's data folder, where version 0.1 kept it: "
-              + e.getMessage()
+              + Why.of(e)
               + " (in Operate, right-click an SSH node › Show public key with a whole-server key"
               + " moves it).");
     }

@@ -385,7 +385,7 @@ public class Sftp implements ProcessNode<Sftp.Config> {
       try {
         v = Path.parse(contentPath).read(in);
       } catch (IllegalArgumentException e) {
-        throw new NodeError("Bad Content path: " + e.getMessage(), e);
+        throw new NodeError("Bad Content path: " + Why.of(e), e);
       }
       if (v == null || v.isMissingNode()) {
         throw new NodeError("The message has nothing at " + contentPath + " to write.");
@@ -516,7 +516,7 @@ public class Sftp implements ProcessNode<Sftp.Config> {
       try {
         match = FileSystems.getDefault().getPathMatcher("glob:" + c.pattern().strip());
       } catch (IllegalArgumentException e) {
-        throw new NodeError("Bad Pattern: " + e.getMessage());
+        throw new NodeError("Bad Pattern: " + Why.of(e));
       }
     }
     // working memory grows a thousand entries at a time
@@ -704,7 +704,7 @@ public class Sftp implements ProcessNode<Sftp.Config> {
     try {
       s = Path.render(template, in);
     } catch (IllegalArgumentException e) {
-      throw new NodeError("Bad template in " + field + ": " + e.getMessage(), e);
+      throw new NodeError("Bad template in " + field + ": " + Why.of(e), e);
     }
     if (s == null || s.isBlank()) {
       throw new NodeError(field + " is empty once the message is filled in.");
@@ -716,7 +716,7 @@ public class Sftp implements ProcessNode<Sftp.Config> {
     try {
       return Path.parse(resultPath).write(in, value);
     } catch (IllegalArgumentException e) {
-      throw new NodeError("Bad result path: " + e.getMessage(), e);
+      throw new NodeError("Bad result path: " + Why.of(e), e);
     }
   }
 
@@ -822,7 +822,7 @@ public class Sftp implements ProcessNode<Sftp.Config> {
       try {
         FileSystems.getDefault().getPathMatcher("glob:" + c.pattern().strip());
       } catch (IllegalArgumentException e) {
-        problems.add(Problem.error("pattern", "Not a glob pattern: " + e.getMessage()));
+        problems.add(Problem.error("pattern", "Not a glob pattern: " + Why.of(e)));
       }
     }
     if (!blank(c.resultPath())) Paths.checkPath("resultPath", c.resultPath(), problems);

@@ -41,7 +41,7 @@ final class HostKeys {
     try {
       return KeyUtils.getFingerPrint(BuiltinDigests.sha256, key);
     } catch (RuntimeException e) {
-      return "(no fingerprint: " + e.getMessage() + ")";
+      return "(no fingerprint: " + Why.of(e) + ")";
     }
   }
 

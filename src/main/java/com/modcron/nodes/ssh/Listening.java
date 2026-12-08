@@ -161,7 +161,7 @@ final class Listening {
                   + HostKeys.fingerprint(key.getPublic())
                   + ". Clients that remembered the old one will refuse it until they forget it.");
     } catch (NodeError e) {
-      host.log().warn("Could not make a new host key: " + e.getMessage());
+      host.log().warn("Could not make a new host key: " + Why.of(e));
       throw new IllegalStateException(e.getMessage());
     }
   }
