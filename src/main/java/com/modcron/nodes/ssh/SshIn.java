@@ -150,6 +150,10 @@ public class SshIn implements TriggerNode<SshIn.Config> {
         c.socket(), c.allowedKeys(), c.alsoPassword(), c.user(), c.password(), c.mostSessions(), draft, "ssh-in", problems);
     if (c.largestInputKib() != null && (c.largestInputKib() < 1 || c.largestInputKib() > MAX_INPUT_KIB)) {
       problems.add(Problem.error("largestInputKib", "Largest input is 1 to 16384 KiB."));
+    } else {
+      Capacity.check(
+          problems, draft, "largestInputKib", "Largest input",
+          (long) (c.largestInputKib() == null ? 1024 : c.largestInputKib()) << 10);
     }
     SshNodes.checkSeconds("deadlineSeconds", c.deadlineSeconds(), 3600, problems);
     return problems;

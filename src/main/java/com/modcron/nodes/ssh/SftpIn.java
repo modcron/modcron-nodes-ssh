@@ -320,6 +320,10 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
         c.socket(), c.allowedKeys(), c.alsoPassword(), c.user(), c.password(), c.mostSessions(), draft, "sftp-in", problems);
     if (c.largestFileMib() != null && (c.largestFileMib() < 1 || c.largestFileMib() > MAX_FILE_MIB)) {
       problems.add(Problem.error("largestFileMib", "Largest file is 1 to 256 MiB."));
+    } else {
+      Capacity.check(
+          problems, draft, "largestFileMib", "Largest file",
+          (long) (c.largestFileMib() == null ? 16 : c.largestFileMib()) << 20);
     }
     return problems;
   }
