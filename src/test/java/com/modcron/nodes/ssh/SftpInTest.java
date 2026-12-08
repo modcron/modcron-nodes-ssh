@@ -157,8 +157,9 @@ class SftpInTest {
                   }
                 })
             .hasMessageContaining(
-                "too large for this server now: its working memory (64 KiB) holds a file of about"
-                    + " 32 KiB at once");
+                "too large for this server now: its working memory (64 KiB) holds a file of up to"
+                    + " about 64 KiB when it is the only upload, about 32 KiB while others are held;"
+                    + " try again when it is quieter, or send a smaller file");
       }
       String line = null;
       long end = System.nanoTime() + 10_000_000_000L;

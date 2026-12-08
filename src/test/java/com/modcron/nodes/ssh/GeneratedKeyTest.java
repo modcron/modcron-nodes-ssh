@@ -124,6 +124,10 @@ class GeneratedKeyTest {
       String old = publicLineAfter(h, "Generated a key for service 'box'");
       server.authorize(old);
       awaitNoAlarm(h);
+      // the connection is up on the old key before it is replaced: dropped while it was still being
+      // made (a loaded machine), it would come up on the old key after the drop, and stay
+      h.send("{}");
+      assertThat(h.next("out").payload().path("stdout").asString()).isEqualTo("alice\n");
       h.action("replace-key");
       String fresh = publicLineAfter(h, "Replaced the key for service 'box'");
       assertThat(fresh).isNotEqualTo(old);

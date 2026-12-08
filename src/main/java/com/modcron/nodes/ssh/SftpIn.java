@@ -111,8 +111,9 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
                   "The largest file a client may upload, 1 to 256 MiB; a larger one is refused to"
                       + " the client as it passes the limit (\"file too large\"). The file is held in"
                       + " the server's working memory until the flow has it, with its one copy: a"
-                      + " server holds a file of about half its working memory at once (8 MiB on a"
-                      + " 128 MB server), and refuses a larger one in words when it has no room.")
+                      + " server holds a file of up to about its working memory when it is the only"
+                      + " upload, about half of it while others are held (16 MiB and 8 MiB on a 128 MB"
+                      + " server), and refuses a larger one in words.")
           Integer largestFileMib) {}
 
   private volatile SshListener listener;
@@ -124,13 +125,22 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
    */
   static String noMemory(long share, long needed) {
     if (share > 0 && needed + HeldBytes.CHUNK > share) {
-      return "too large for this server now: its working memory ("
-          + mib(share)
-          + ") holds a file of about "
-          + mib(share / 2)
-          + " at once; try again when it is quieter, or send a smaller file";
+      return "too large for this server now: "
+          + holds(share)
+          + "; try again when it is quieter, or send a smaller file";
     }
     return "busy, try again shortly: the server is short of working memory for this file now";
+  }
+
+  /** What the server's working memory holds: one file alone, or while others are held. */
+  static String holds(long share) {
+    return "its working memory ("
+        + mib(share)
+        + ") holds a file of up to about "
+        + mib(share)
+        + " when it is the only upload, about "
+        + mib(share / 2)
+        + " while others are held";
   }
 
   static String mib(long bytes) {
@@ -235,12 +245,10 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
           .warn(
               "Largest file is "
                   + mib(limit)
-                  + ", but this server's working memory ("
-                  + mib(share)
-                  + ") holds a file of about "
-                  + mib(share / 2)
-                  + " at once (the file and its one copy): a larger upload is taken when the server"
-                  + " has room, and refused in words when it has not.");
+                  + ", and "
+                  + holds(share)
+                  + " (the file and its one copy): a larger upload is taken when the server has"
+                  + " room, and refused in words when it has not.");
     }
     root = Files.createTempDirectory("modcron-sftp-in");
     Path folder = root;
