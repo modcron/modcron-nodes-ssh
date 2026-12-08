@@ -84,7 +84,10 @@ public class SshIn implements TriggerNode<SshIn.Config> {
               help =
                   "The most standard input a command may send, 1 to 16384 KiB; more is refused to"
                       + " the client. Input is read until the client closes it; a client that sends"
-                      + " nothing within a second sends none (so ssh without -n does not hang).")
+                      + " nothing within a second sends none (so ssh without -n does not hang). Input is"
+                      + " held in the server's working memory; while a large input waits its turn, the"
+                      + " server's working-memory refusal count rises (about one per second of"
+                      + " waiting): that is the wait, not a fault.")
           Integer largestInputKib,
       @Field(
               label = "Deadline (seconds)",

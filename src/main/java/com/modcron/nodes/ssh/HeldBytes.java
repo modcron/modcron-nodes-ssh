@@ -19,7 +19,8 @@ import java.util.List;
  * <p>A step first grows the one lease (alone, it may grow past the server's share when the heap has
  * room). Refused, the clients sending at once take turns: one that holds less than another gives up
  * at once, its client refused and its room given back, and the one holding most asks again until
- * {@code wait} ends, growing the same lease, so once it holds alone it may pass the share. Clients that each held part and all waited would all be refused.
+ * {@code wait} ends (at growing pauses), growing the same lease, so once it holds alone it may pass
+ * the share. Clients that each held part and all waited would all be refused.
  * Not for use by two threads at once.
  */
 final class HeldBytes implements AutoCloseable {
@@ -142,6 +143,7 @@ final class HeldBytes implements AutoCloseable {
     // the one lease grows, also while waiting: a lease that grows while it is the only one holding
     // may pass the server's share when the heap has room; a second reservation never could
     long end = System.nanoTime() + wait.toNanos();
+    long pause = RETRY_FIRST_MILLIS;
     while (true) {
       try {
         lease.grow(n);
@@ -152,9 +154,11 @@ final class HeldBytes implements AutoCloseable {
           gaveWay = true;
           throw e;
         }
-        if (System.nanoTime() >= end) throw e;
+        long left = (end - System.nanoTime()) / 1_000_000;
+        if (left <= 0) throw e;
         try {
-          Thread.sleep(RETRY_MILLIS);
+          Thread.sleep(Math.min(pause, left));
+          pause = Math.min(RETRY_MAX_MILLIS, pause * 2);
         } catch (InterruptedException i) {
           Thread.currentThread().interrupt();
           throw e;
@@ -163,8 +167,14 @@ final class HeldBytes implements AutoCloseable {
     }
   }
 
-  /** How often a waiting step asks again. */
-  static final long RETRY_MILLIS = 20;
+  /**
+   * How long a waiting step waits before it asks again: 20 ms, doubling to 1 s. Each ask the server
+   * refuses counts in its refusals, so a waiting upload asks about 25 times in its 20 s, not a
+   * thousand.
+   */
+  static final long RETRY_FIRST_MILLIS = 20;
+
+  static final long RETRY_MAX_MILLIS = 1000;
 
   /** Gives all the room back and forgets the bytes. */
   @Override

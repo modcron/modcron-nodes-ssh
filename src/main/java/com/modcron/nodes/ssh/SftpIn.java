@@ -113,7 +113,9 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
                       + " the server's working memory until the flow has it, with its one copy: a"
                       + " server holds a file of up to about its working memory when it is the only"
                       + " upload, about half of it while others are held (16 MiB and 8 MiB on a 128 MB"
-                      + " server), and refuses a larger one in words.")
+                      + " server), and refuses a larger one in words. While a large upload waits its"
+                      + " turn, the server's working-memory refusal count rises (about one per second"
+                      + " of waiting): that is the wait, not a fault.")
           Integer largestFileMib) {}
 
   private volatile SshListener listener;
