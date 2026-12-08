@@ -84,6 +84,14 @@ class ConnectionTest {
       assertThat(f.next("a", "out", Duration.ofSeconds(20))).isNotNull();
       Thread.sleep(SshConnections.STABLE_SECONDS * SshConnections.unitMillis + 200);
       server.dropAll();
+      // wait for the connection to be made again before the next message: sent earlier, under load,
+      // it could go out on the dropped connection before the client noticed the drop, and a
+      // command that may have been sent is never sent again (an error, not "out")
+      long end = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+      while ((server.signIns.get() < 2 || server.sessions() != 1) && System.nanoTime() < end) {
+        Thread.sleep(20);
+      }
+      assertThat(server.signIns.get()).as("signed in again").isEqualTo(2);
       f.send("{}");
       Message again = f.next("a", "out", Duration.ofSeconds(20));
       assertThat(again).isNotNull();
