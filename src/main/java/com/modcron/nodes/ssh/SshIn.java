@@ -9,10 +9,10 @@ import com.modcron.node.FieldKind;
 import com.modcron.node.NodeType;
 import com.modcron.node.Problem;
 import com.modcron.node.ServiceView;
+import com.modcron.node.Overloaded;
 import com.modcron.node.TriggerDisabled;
 import com.modcron.node.TriggerHost;
 import com.modcron.node.TriggerNode;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -245,11 +245,25 @@ public class SshIn implements TriggerNode<SshIn.Config> {
     }
 
     private void run(Waiting w, String user, String fp) {
-      byte[] stdin;
+      // the input, each step counted before it is held; given back once the flow has the message
+      try (HeldBytes held = new HeldBytes(host.memory(), SftpIn.waitForMemory)) {
+        run(w, user, fp, held);
+      }
+    }
+
+    private void run(Waiting w, String user, String fp, HeldBytes held) {
+      String stdin;
       try {
-        stdin = readInput();
+        stdin = readInput(held);
       } catch (TooLarge e) {
         w.answer(new byte[0], ("input too large: " + (limit >> 10) + " KiB at most\n").getBytes(StandardCharsets.UTF_8), 1);
+        return;
+      } catch (Overloaded e) {
+        w.answer(
+            new byte[0],
+            "busy, try again shortly: the server is short of working memory for this input now\n"
+                .getBytes(StandardCharsets.UTF_8),
+            75);
         return;
       } catch (IOException e) {
         w.gone();
@@ -260,7 +274,7 @@ public class SshIn implements TriggerNode<SshIn.Config> {
       p.put("user", user);
       if (fp == null) p.putNull("keyFingerprint");
       else p.put("keyFingerprint", fp);
-      if (stdin != null) p.put("stdin", new String(stdin, StandardCharsets.UTF_8));
+      if (stdin != null) p.put("stdin", stdin);
       p.put("session", session);
       WAITING.put(session, w);
       try {
@@ -274,6 +288,7 @@ public class SshIn implements TriggerNode<SshIn.Config> {
         w.answer(new byte[0], "this command could not start a flow\n".getBytes(StandardCharsets.UTF_8), 1);
         return;
       }
+      held.close(); // the message is the server's to count now
       try {
         Thread.sleep(deadline);
       } catch (InterruptedException e) {
@@ -284,9 +299,12 @@ public class SshIn implements TriggerNode<SshIn.Config> {
       }
     }
 
-    /** The input: none if nothing came within a second, else all of it up to the limit. */
-    private byte[] readInput() throws IOException {
-      ByteArrayOutputStream got = new ByteArrayOutputStream();
+    /**
+     * The input: none if nothing came within a second, else all of it up to the limit, as text. The
+     * bytes are held step by step on the lease ({@link HeldBytes}), and the one array and the text
+     * made of them are counted before they are made.
+     */
+    private String readInput(HeldBytes got) throws IOException {
       long first = System.nanoTime() + noInputAfter.toNanos();
       byte[] buf = new byte[8192];
       int avail;
@@ -302,9 +320,11 @@ public class SshIn implements TriggerNode<SshIn.Config> {
       int n;
       while ((n = in.read(buf)) >= 0) {
         if (got.size() + n > limit) throw new TooLarge();
-        got.write(buf, 0, n);
+        got.append(buf, 0, n);
       }
-      return got.toByteArray();
+      byte[] all = got.toArray().bytes();
+      got.hold(2L * all.length + 64); // the text: as long as the bytes, or twice that past Latin-1
+      return new String(all, StandardCharsets.UTF_8);
     }
 
     @Override

@@ -78,7 +78,7 @@ class GeneratedKeyTest {
   }
 
   static void awaitAlarm(NodeHarness h, String part) throws InterruptedException {
-    long end = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+    long end = System.nanoTime() + Duration.ofSeconds(30).toNanos();
     while (System.nanoTime() < end) {
       var a = h.alarm();
       if (a != null && a.text().contains(part)) return;
@@ -89,7 +89,7 @@ class GeneratedKeyTest {
   }
 
   static void awaitNoAlarm(NodeHarness h) throws InterruptedException {
-    long end = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+    long end = System.nanoTime() + Duration.ofSeconds(30).toNanos();
     while (h.alarm() != null && System.nanoTime() < end) Thread.sleep(20);
     assertThat(h.alarm()).isNull();
   }

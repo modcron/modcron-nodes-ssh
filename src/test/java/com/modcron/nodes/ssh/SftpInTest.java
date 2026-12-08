@@ -111,6 +111,8 @@ class SftpInTest {
   @Test
   void limitTestAnUploadWithNoRoomInWorkingMemoryIsRefusedInWordsToTheClientAndInTheLog()
       throws Exception {
+    java.time.Duration waited = SftpIn.waitForMemory;
+    SftpIn.waitForMemory = Duration.ofMillis(200);
     var logs = new com.modcron.engine.spi.InMemoryLogRepository(100, 100, 1000, 100);
     var engine =
         com.modcron.engine.Engine.builder()
@@ -155,8 +157,8 @@ class SftpInTest {
                   }
                 })
             .hasMessageContaining(
-                "busy, try again shortly: the server is short of working memory for a file of up"
-                    + " to 4 MiB");
+                "too large for this server now: its working memory (64 KiB) holds a file of about"
+                    + " 32 KiB at once");
       }
       String line = null;
       long end = System.nanoTime() + 10_000_000_000L;
@@ -169,9 +171,10 @@ class SftpInTest {
                 .orElse(null);
         Thread.sleep(20);
       }
-      assertThat(line).contains("short of working memory");
+      assertThat(line).contains("too large for this server now");
       assertThat(TestFlow.Sink.of("no-room").poll(300, java.util.concurrent.TimeUnit.MILLISECONDS)).isNull();
     } finally {
+      SftpIn.waitForMemory = waited;
       engine.shutdown(Duration.ofSeconds(5));
     }
   }
@@ -183,6 +186,13 @@ class SftpInTest {
         .isEqualTo("Refused the upload of '/a' from 10.0.0.1 (cam): busy, try again.");
     assertThat(r.line("10.0.0.2", "cam", "'/b'", "busy, try again")).isNull();
     assertThat(r.line("10.0.0.2", "cam", "'/c'", "busy, try again")).isNull();
+    // the window's count is said when it ends, or at the node's stop
+    assertThat(r.counted()).isEqualTo("Refused 2 more uploads in the 10 s after the last line.");
+    assertThat(r.counted()).isNull();
+    assertThat(r.line("10.0.0.2", "cam", "'/d'", "busy, try again")).isNull();
+    java.util.List<String> said = new java.util.ArrayList<>();
+    r.close(said::add);
+    assertThat(said).containsExactly("Refused 1 more upload in the 10 s after the last line.");
   }
 
   @Test

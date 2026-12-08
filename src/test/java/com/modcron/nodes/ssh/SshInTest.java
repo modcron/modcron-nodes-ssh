@@ -64,16 +64,21 @@ class SshInTest {
   }
 
   void flow(int deadlineSeconds) throws Exception {
-    engine =
+    flow(deadlineSeconds, 0);
+  }
+
+  void flow(int deadlineSeconds, long workBytes) throws Exception {
+    var b =
         Engine.builder()
             .classPathNodeTypes(false)
             .nodeTypes(SshIn.class, SshResponse.class, Echo.class, TestFlow.Sink.class)
             .ownSecrets(new com.modcron.engine.spi.OwnSecretsStore.InMemory())
-            .socketsAnyPort(true, "127.0.0.1", Map.of())
-            .build();
+            .socketsAnyPort(true, "127.0.0.1", Map.of());
+    if (workBytes > 0) b.workBytes(workBytes, Long.MAX_VALUE / 4); // nothing larger given alone
+    engine = b.build();
     engine.start();
     List<Node> nodes = new ArrayList<>();
-    nodes.add(TestFlow.node("in", "ssh-in", Map.of("socket", port + "/tcp", "allowedKeys", TestKeys.publicLine("ed25519"), "deadlineSeconds", deadlineSeconds)));
+    nodes.add(TestFlow.node("in", "ssh-in", Map.of("socket", port + "/tcp", "allowedKeys", TestKeys.publicLine("ed25519"), "deadlineSeconds", deadlineSeconds, "largestInputKib", 4096)));
     nodes.add(TestFlow.node("echo", "ssh-test-echo", Map.of()));
     nodes.add(TestFlow.node("resp", "ssh-response", Map.of("exitCodePath", "payload.code")));
     nodes.add(TestFlow.node("err", "ssh-test-sink", Map.of("key", "ssh-in-test-error-" + port)));
@@ -109,8 +114,12 @@ class SshInTest {
       ch.setOut(out);
       ch.setErr(err);
       ch.open().verify(Duration.ofSeconds(10));
-      if (stdin != null) ch.getInvertedIn().write(stdin.getBytes(StandardCharsets.UTF_8));
-      ch.getInvertedIn().close();
+      try {
+        if (stdin != null) ch.getInvertedIn().write(stdin.getBytes(StandardCharsets.UTF_8));
+        ch.getInvertedIn().close();
+      } catch (java.io.IOException e) {
+        // the server answered (a refusal) and closed the channel before all the input was sent
+      }
       ch.waitFor(EnumSet.of(ClientChannelEvent.CLOSED), Duration.ofSeconds(20));
       return new Ran(out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8), ch.getExitStatus());
     }
@@ -144,5 +153,22 @@ class SshInTest {
     Message late = TestFlow.Sink.of("ssh-in-test-error-" + port).poll(10, java.util.concurrent.TimeUnit.SECONDS);
     assertThat(late).isNotNull();
     assertThat(late.error().what()).contains("The caller is gone");
+  }
+
+  @Test
+  void limitTestInputWithNoRoomInWorkingMemoryIsRefusedInWordsWithExitCode75() throws Exception {
+    Duration waited = SftpIn.waitForMemory;
+    SftpIn.waitForMemory = Duration.ofMillis(200);
+    try {
+      flow(60, 256 * 1024); // working memory of 256 KiB: 1 MiB of input has no room
+      Ran r = run("store", "x".repeat(1 << 20));
+      assertThat(r.code()).isEqualTo(75);
+      assertThat(r.err())
+          .isEqualTo("busy, try again shortly: the server is short of working memory for this input now\n");
+      // input that fits is still taken
+      assertThat(run("upper", "some text").out()).isEqualTo("you said: upper / some text\n");
+    } finally {
+      SftpIn.waitForMemory = waited;
+    }
   }
 }

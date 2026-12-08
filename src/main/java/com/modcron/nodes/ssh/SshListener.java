@@ -54,13 +54,19 @@ final class SshListener implements AutoCloseable {
   static final int LISTENER_THREADS = 1;
 
   /**
+   * The most a client may send ahead on a channel before the server has taken it (the SSH channel
+   * window). MINA's default is 2 MiB; what a client sent ahead sits in the session's buffers until
+   * the node takes it, so the window is kept small and charged with each connection.
+   */
+  static final int CHANNEL_WINDOW = 64 * 1024;
+
+  /**
    * What one connection holds in the plugin's own buffers beyond the engine's 32 KiB, given to the
    * engine as {@code SocketOptions.maxFrameBytes}, which charges 32 KiB and this a connection: the
-   * session's keys, buffers and a channel window. Measured under 116 KiB a session with an SFTP
-   * channel open, the test client's side included (ListenerMemoryTest); the server's side is
-   * about half. At most what the socket allows (its max-frame-bytes, 64 KiB by default).
+   * session's keys and buffers (about 80 KiB measured on the server's side, ListenerMemoryTest) and
+   * a channel window a client may fill before the node takes it ({@link #CHANNEL_WINDOW}).
    */
-  static final int SESSION_BUFFER_BYTES = 64 * 1024;
+  static final int SESSION_BUFFER_BYTES = 96 * 1024 + CHANNEL_WINDOW;
 
   /**
    * What a listening node of this socket declares beyond what the engine charges per connection:
@@ -135,6 +141,7 @@ final class SshListener implements AutoCloseable {
     CoreModuleProperties.IDLE_TIMEOUT.set(server, idleTime);
     CoreModuleProperties.MAX_AUTH_REQUESTS.set(server, 6);
     CoreModuleProperties.SERVER_IDENTIFICATION.set(server, "Modcron");
+    CoreModuleProperties.WINDOW_SIZE.set(server, (long) CHANNEL_WINDOW);
     server.setPublickeyAuthenticator(
         (user, key, session) -> {
           String from = address(session);

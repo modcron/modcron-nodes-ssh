@@ -69,10 +69,7 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
       " Its action (in Operate, right-click the node): Rotate host key, a new SSH host key for this"
           + " node; clients that remembered the old one will refuse the new one until they forget it.";
 
-  /** Uploads up to this size grow as they come; a larger one asks for the whole limit. */
-  static final long SMALL = 1 << 20;
-
-  /** How long a large upload waits for working memory before it is refused ("busy"). */
+  /** How long an upload's next step waits for working memory before it is refused ("busy"). */
   static volatile java.time.Duration waitForMemory = java.time.Duration.ofSeconds(20);
 
   /** The most folders clients may make in a node's folder. */
@@ -113,10 +110,33 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
               help =
                   "The largest file a client may upload, 1 to 256 MiB; a larger one is refused to"
                       + " the client as it passes the limit (\"file too large\"). The file is held in"
-                      + " working memory until the flow has it.")
+                      + " the server's working memory until the flow has it, with its one copy: a"
+                      + " server holds a file of about half its working memory at once (8 MiB on a"
+                      + " 128 MB server), and refuses a larger one in words when it has no room.")
           Integer largestFileMib) {}
 
   private volatile SshListener listener;
+
+  /**
+   * The words for an upload with no room in working memory. When the file and its one copy
+   * ({@code needed}) are past the server's working memory and still had no room, it is too large
+   * for this server now; else (other uploads held the room) busy.
+   */
+  static String noMemory(long share, long needed) {
+    if (share > 0 && needed + HeldBytes.CHUNK > share) {
+      return "too large for this server now: its working memory ("
+          + mib(share)
+          + ") holds a file of about "
+          + mib(share / 2)
+          + " at once; try again when it is quieter, or send a smaller file";
+    }
+    return "busy, try again shortly: the server is short of working memory for this file now";
+  }
+
+  static String mib(long bytes) {
+    long m = bytes >> 20;
+    return m > 0 ? m + " MiB" : (bytes >> 10) + " KiB";
+  }
 
   /** Refused uploads, said in the node log: OpenSSH's sftp shows the client only "Failure". */
   private final RefusedUploads refusedUploads = new RefusedUploads();
@@ -124,16 +144,19 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
   /**
    * Says refused uploads in the node log, at most one line every 10 s, with how many more were
    * refused since the last line. The client gets the same words in the SFTP status, but common
-   * clients show only the status code.
+   * clients show only the status code. Refusals counted in a window are said when it ends, and at
+   * the node's stop.
    */
   static final class RefusedUploads {
+    static final long WINDOW_NANOS = 10_000_000_000L;
     private long saidAt = Long.MIN_VALUE;
     private long more;
+    private Thread later;
 
-    /** The line to log now, or null when one was logged in the last 10 s. */
+    /** The line to log now, or null when one was logged in the last 10 s (it is counted). */
     synchronized String line(String from, String user, String file, String why) {
       long now = System.nanoTime();
-      if (saidAt != Long.MIN_VALUE && now - saidAt < 10_000_000_000L) {
+      if (saidAt != Long.MIN_VALUE && now - saidAt < WINDOW_NANOS) {
         more++;
         return null;
       }
@@ -152,7 +175,50 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
       more = 0;
       return l;
     }
+
+    /** The count of the window that ended, or null if nothing was refused in it. */
+    synchronized String counted() {
+      if (more == 0) return null;
+      String l = "Refused " + more + " more upload" + (more == 1 ? "" : "s") + " in the 10 s after the last line.";
+      more = 0;
+      return l;
+    }
+
+    /** After a counted refusal: its count is said when the window ends (once per window). */
+    synchronized void sayLater(java.util.function.Consumer<String> log) {
+      if (later != null) return;
+      long left = Math.max(0, saidAt + WINDOW_NANOS - System.nanoTime());
+      later =
+          Thread.ofVirtual()
+              .name("sftp-in-refusals")
+              .start(
+                  () -> {
+                    try {
+                      Thread.sleep(java.time.Duration.ofNanos(left));
+                    } catch (InterruptedException e) {
+                      return; // the node stopped: close() says it
+                    }
+                    synchronized (this) {
+                      later = null;
+                    }
+                    String l = counted();
+                    if (l != null) log.accept(l);
+                  });
+    }
+
+    /** The node stops: a count not yet said is said now. */
+    void close(java.util.function.Consumer<String> log) {
+      Thread t;
+      synchronized (this) {
+        t = later;
+        later = null;
+      }
+      if (t != null) t.interrupt();
+      String l = counted();
+      if (l != null) log.accept(l);
+    }
   }
+
   private volatile Path root;
 
   @Override
@@ -163,6 +229,19 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
     long limit = (long) (c.largestFileMib() == null ? 16 : c.largestFileMib()) << 20;
     var options =
         Listening.options(host, c.socket(), c.allowedKeys(), c.alsoPassword(), c.user(), c.password(), c.mostSessions(), 1);
+    long share = host.memory().share();
+    if (share > 0 && 2 * limit > share) {
+      host.log()
+          .warn(
+              "Largest file is "
+                  + mib(limit)
+                  + ", but this server's working memory ("
+                  + mib(share)
+                  + ") holds a file of about "
+                  + mib(share / 2)
+                  + " at once (the file and its one copy): a larger upload is taken when the server"
+                  + " has room, and refused in words when it has not.");
+    }
     root = Files.createTempDirectory("modcron-sftp-in");
     Path folder = root;
     listener =
@@ -170,6 +249,11 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
             host,
             options,
             server -> {
+              // a write request fits the small channel window (SshListener.CHANNEL_WINDOW): MINA
+              // takes the window back only once a whole request is handled, and OpenSSH's sftp
+              // sends requests as large as the server says it takes (256 KiB by MINA's default)
+              org.apache.sshd.sftp.SftpModuleProperties.MAX_WRITEDATA_PACKET_LENGTH.set(server, 32 * 1024);
+              org.apache.sshd.sftp.SftpModuleProperties.MAX_READDATA_PACKET_LENGTH.set(server, 32 * 1024);
               SftpSubsystemFactory sftp =
                   new SftpSubsystemFactory.Builder()
                       .withFileSystemAccessor(new Uploads(host, limit))
@@ -187,6 +271,7 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
     SshListener l = listener;
     listener = null;
     if (l != null) l.close();
+    refusedUploads.close(line -> SshConnections.safely(() -> host.log().warn(line)));
     Path r = root;
     root = null;
     if (r != null) {
@@ -337,17 +422,16 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
   }
 
   /**
-   * One upload, held in working memory up to the limit; it starts a flow when the client closes it,
-   * and is dropped if the session ends first.
+   * One upload, held in working memory up to the limit, each step counted before it is held
+   * ({@link HeldBytes}); it starts a flow when the client closes it, and is dropped if the session
+   * ends first.
    */
   final class Upload implements SeekableByteChannel {
     private final TriggerHost<Config> host;
     private final long limit;
     private final ServerSession session;
     private final Path file;
-    private MemoryLease lease;
-    private byte[] bytes = new byte[0];
-    private long size;
+    private final HeldBytes held;
     private long position;
     private boolean open = true;
     private boolean refused;
@@ -358,6 +442,7 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
       this.limit = limit;
       this.session = session;
       this.file = file;
+      this.held = new HeldBytes(host.memory(), waitForMemory);
     }
 
     @Override
@@ -370,42 +455,16 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
         drop();
         throw refuse("file too large: " + (limit >> 20) + " MiB at most");
       }
-      if (end > bytes.length) grow(end);
-      src.get(bytes, (int) position, n);
-      position = end;
-      size = Math.max(size, end);
-      return n;
-    }
-
-    /**
-     * Room for the file up to {@code end}, asked for from the server's working memory first. A
-     * small file grows as it comes; past {@value #SMALL} bytes the whole limit is asked for at once,
-     * waiting up to {@code waitForMemory} for room, so two large uploads at once take turns rather
-     * than each holding half and both being refused.
-     */
-    private void grow(long end) throws IOException {
-      long want = end <= SMALL ? Math.min(SMALL, Math.max(end, 64 * 1024L)) : limit;
-      if (want <= bytes.length) want = Math.min(limit, Math.max(end, (long) bytes.length * 2));
       try {
-        if (want > SMALL && (lease == null || lease.bytes() < limit)) {
-          // the small lease is given back first: two uploads waiting while each holds some
-          // would wait for each other
-          if (lease != null) {
-            lease.close();
-            lease = null;
-          }
-          lease = host.memory().reserve(limit + 16, waitForMemory);
-          want = limit;
-        } else if (lease == null) {
-          lease = host.memory().reserve(want + 16);
-        } else if (want > lease.bytes()) {
-          lease.grow(want - bytes.length);
-        }
+        held.write(position, src);
       } catch (Overloaded e) {
+        boolean gaveWay = held.gaveWay();
+        long had = held.size();
         drop();
-        throw refuse(noMemory());
+        throw refuse(noMemory(host.memory().share(), gaveWay ? 0 : 2 * Math.max(had, end)));
       }
-      bytes = java.util.Arrays.copyOf(bytes, (int) want);
+      position = end;
+      return n;
     }
 
     /** The client closed the file: it starts a flow, or the close is refused in words. */
@@ -418,52 +477,33 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
       }
       String path = file.toString();
       String name = file.getFileName() == null ? "upload" : file.getFileName().toString();
-      byte[] content;
-      if (size == bytes.length) {
-        content = bytes;
-      } else {
-        // the attachment is exactly the file: a copy, counted before it is made
-        try {
-          if (lease == null) lease = host.memory().reserve(size + 16, waitForMemory);
-          else lease.grow(size + 16);
-        } catch (Overloaded e) {
-          drop();
-          throw refuse(noMemory());
-        }
-        content = java.util.Arrays.copyOf(bytes, (int) size);
-      }
+      long size = held.size();
+      HeldBytes.Whole whole;
       try {
-        if (lease == null) lease = host.memory().reserve(16); // an empty file: its attachment's own
+        // the attachment is exactly the file: one array, counted before it is made
+        whole = held.toArray();
       } catch (Overloaded e) {
+        boolean gaveWay = held.gaveWay();
         drop();
-        throw refuse(noMemory());
+        throw refuse(noMemory(host.memory().share(), gaveWay ? 0 : 2 * size));
       }
-      bytes = null;
-      ObjectNode p = host.json().objectNode();
-      p.put("path", path.startsWith("/") ? path : "/" + path);
-      p.put("name", name);
-      p.put("size", size);
-      p.put("user", SshListener.user(session));
-      String fp = SshListener.keyFingerprint(session);
-      if (fp == null) p.putNull("keyFingerprint");
-      else p.put("keyFingerprint", fp);
-      Message m = host.newMessage(p);
-      Attachment a = lease.attachment(name, Sftp.contentType(name), content);
       try {
+        ObjectNode p = host.json().objectNode();
+        p.put("path", path.startsWith("/") ? path : "/" + path);
+        p.put("name", name);
+        p.put("size", size);
+        p.put("user", SshListener.user(session));
+        String fp = SshListener.keyFingerprint(session);
+        if (fp == null) p.putNull("keyFingerprint");
+        else p.put("keyFingerprint", fp);
+        Message m = host.newMessage(p);
+        Attachment a = whole.lease().attachment(name, Sftp.contentType(name), whole.bytes());
         host.emit("out", m.withAttachment(a));
       } catch (TriggerDisabled e) { // Overloaded too: the flow is busy
         throw refuse("busy, try again: the flow cannot take this file now");
       } finally {
-        lease.close();
-        lease = null;
+        held.close();
       }
-    }
-
-    /** The words for no room in the server's working memory, with the size it asked room for. */
-    private String noMemory() {
-      return "busy, try again shortly: the server is short of working memory for a file of up to "
-          + (limit >> 20)
-          + " MiB";
     }
 
     /** A refusal in words: to the client in the SFTP status, and in the node log. */
@@ -475,17 +515,13 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
               "'" + SshListener.safe(file.toString()) + "'",
               words);
       if (line != null) SshConnections.safely(() -> host.log().warn(line));
+      else refusedUploads.sayLater(l -> SshConnections.safely(() -> host.log().warn(l)));
       return new Said(SftpConstants.SSH_FX_FAILURE, words);
     }
 
     private void drop() {
       refused = true;
-      bytes = new byte[0];
-      size = 0;
-      if (lease != null) {
-        lease.close();
-        lease = null;
-      }
+      held.close();
     }
 
     @Override
@@ -507,12 +543,12 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
 
     @Override
     public synchronized long size() {
-      return size;
+      return held.size();
     }
 
     @Override
     public synchronized SeekableByteChannel truncate(long s) {
-      if (s < size) size = s;
+      held.truncate(s);
       if (position > s) position = s;
       return this;
     }
