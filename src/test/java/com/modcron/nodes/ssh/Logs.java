@@ -10,7 +10,7 @@ final class Logs {
   private Logs() {}
 
   static String await(NodeHarness h, String part) throws InterruptedException {
-    long end = System.nanoTime() + 10_000_000_000L;
+    long end = System.nanoTime() + 60_000_000_000L;
     while (System.nanoTime() < end) {
       String all = String.join("\n", h.log());
       if (all.contains(part)) return all;

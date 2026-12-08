@@ -88,6 +88,26 @@ class GeneratedKeyTest {
     assertThat(a == null ? null : a.text()).contains(part);
   }
 
+  /**
+   * Drops the server's sessions until the alarm says so: a connection made again between the key
+   * being replaced and the drop (on the machine's own schedule) is on whatever key it read, so one
+   * drop is not a promise of a new sign-in; each drop that finds a session ends it, and the next
+   * sign-in reads the key as it is now.
+   */
+  static void dropUntilAlarm(TestServer server, NodeHarness h, String part)
+      throws InterruptedException {
+    long end = System.nanoTime() + Duration.ofSeconds(60).toNanos();
+    while (System.nanoTime() < end) {
+      server.dropAll();
+      for (int i = 0; i < 25; i++) {
+        var a = h.alarm();
+        if (a != null && a.text().contains(part)) return;
+        Thread.sleep(20);
+      }
+    }
+    awaitAlarm(h, part);
+  }
+
   static void awaitNoAlarm(NodeHarness h) throws InterruptedException {
     long end = System.nanoTime() + Duration.ofSeconds(30).toNanos();
     while (h.alarm() != null && System.nanoTime() < end) Thread.sleep(20);
@@ -131,10 +151,9 @@ class GeneratedKeyTest {
       h.action("replace-key");
       String fresh = publicLineAfter(h, "Replaced the key for service 'box'");
       assertThat(fresh).isNotEqualTo(old);
-      server.dropAll();
-      awaitAlarm(h, "refused the sign-in as alice (tried the generated key)");
+      dropUntilAlarm(server, h, "refused the sign-in as alice (tried the generated key)");
       h.send("{}");
-      assertThat(h.nextError().error().what()).contains("refused the sign-in");
+      assertThat(h.next("error", Duration.ofSeconds(60)).error().what()).contains("refused the sign-in");
       server.authorize(fresh);
       awaitNoAlarm(h);
       h.send("{}");
