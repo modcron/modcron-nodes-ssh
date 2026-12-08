@@ -23,6 +23,8 @@
     <!-- The Node API this plugin compiles against: 0.2.x needs Node API 0.6 (own secrets, the sockets accept,
          simulating()), not published yet; 0.1.x was built against 0.3.0-rc1's Node API 0.4.0.
          The annotation processor records the version in the jar (META-INF/modcron/node-api-version). -->
+    <modcron.node-api.version>0.6.0</modcron.node-api.version>
+    <!-- The Modcron build whose engine and test harness the tests run on (not the Node API). -->
     <modcron.version>0.3.0-SNAPSHOT</modcron.version>
     <jackson.version>3.3.0</jackson.version>
     <sshd.version>2.20.1</sshd.version>
@@ -35,7 +37,7 @@
     <dependency>
       <groupId>com.modcron</groupId>
       <artifactId>modcron-node-api</artifactId>
-      <version>${modcron.version}</version>
+      <version>${modcron.node-api.version}</version>
       <scope>provided</scope>
     </dependency>
     <dependency>
