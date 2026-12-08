@@ -24,9 +24,10 @@ final class Capacity {
             label
                 + " of "
                 + mib(limitBytes)
-                + " is more than this server can hold at once ("
+                + " is more than the "
                 + mib(memory)
-                + " of working memory): a larger one may be refused, in words, when it comes."));
+                + " of working memory this server gives a node while others hold memory: a larger"
+                + " one is held only when nothing else is using it, or refused in words."));
   }
 
   private static String mib(long bytes) {

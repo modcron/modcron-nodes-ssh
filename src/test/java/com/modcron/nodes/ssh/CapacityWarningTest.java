@@ -76,7 +76,7 @@ class CapacityWarningTest {
     assertThat(warned).singleElement().satisfies(p -> {
       assertThat(p.severity()).isEqualTo(Severity.WARNING);
       assertThat(p.message())
-          .startsWith("Largest file of 64 MiB is more than this server can hold at once (16 MiB of working memory)");
+          .startsWith("Largest file of 64 MiB is more than the 16 MiB of working memory this server gives a node while others hold memory");
     });
     assertThat(ofField(node.validate(c, server(64 * MIB)), "largestFileMib")).isEmpty();
     assertThat(ofField(node.validate(c, server(0)), "largestFileMib")).as("not known").isEmpty();
@@ -90,7 +90,7 @@ class CapacityWarningTest {
     assertThat(warned).singleElement().satisfies(p -> {
       assertThat(p.severity()).isEqualTo(Severity.WARNING);
       assertThat(p.message())
-          .startsWith("Largest input of 16 MiB is more than this server can hold at once (8 MiB of working memory)");
+          .startsWith("Largest input of 16 MiB is more than the 8 MiB of working memory this server gives a node while others hold memory");
     });
     assertThat(ofField(node.validate(c, server(16 * MIB)), "largestInputKib")).isEmpty();
     assertThat(ofField(node.validate(c, server(0)), "largestInputKib")).as("not known").isEmpty();
