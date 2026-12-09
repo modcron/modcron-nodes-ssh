@@ -4,7 +4,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>com.modcron</groupId>
   <artifactId>modcron-nodes-ssh</artifactId>
-  <version>0.2.0</version>
+  <version>0.2.1-SNAPSHOT</version>
   <name>Modcron SSH nodes</name>
   <description>SSH nodes (run a command, move files with SFTP) as a Modcron plugin jar.</description>
 
