@@ -2,9 +2,11 @@
 package com.modcron.nodes.ssh;
 
 import com.modcron.engine.Engine;
+import com.modcron.engine.LogQuery;
 import com.modcron.engine.configuration.Connection;
 import com.modcron.engine.configuration.Flow;
 import com.modcron.engine.configuration.Node;
+import com.modcron.engine.spi.InMemoryLogRepository;
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -34,12 +36,14 @@ public final class SmallHeapServerMain {
     long heapMib = Long.parseLong(args[0]);
     int[] ports = {TestClient.freePort(), TestClient.freePort(), TestClient.freePort()};
     String keys = TestKeys.publicLine("ed25519");
+    var logs = new InMemoryLogRepository(100, 100, 10_000, 100);
     Engine engine =
         Engine.builder()
             .classPathNodeTypes(false)
             .nodeTypes(SftpIn.class, SshIn.class, SshResponse.class, SshInTest.Echo.class, TestFlow.Sink.class)
             .ownSecrets(new com.modcron.engine.spi.OwnSecretsStore.InMemory())
             .socketsAnyPort(true, "127.0.0.1", Map.of())
+            .logRepository(logs)
             // as a server at this heap sets it: half the collector's headroom is working memory
             .workBytes(heapMib << 17, heapMib << 17)
             .build();
@@ -59,7 +63,7 @@ public final class SmallHeapServerMain {
     String ns = engine.configure().draft().configuration().namespaces().getFirst().id();
     engine.configure().putFlow(new Flow("f", ns, "f", "", nodes, wires, List.of()));
     engine.configure().deploy("test");
-    for (int p : ports) awaitListening(p);
+    for (int p : ports) awaitListening(logs, p);
 
     List<String> lines = java.util.Collections.synchronizedList(new ArrayList<>());
     List<Thread> threads = new ArrayList<>();
@@ -119,6 +123,28 @@ public final class SmallHeapServerMain {
     System.exit(0);
   }
 
+  /**
+   * Waits for the node listening on this port to say so in its log. No connection is made to find
+   * out: a connection is one of the node's sessions until the server has seen it close (later
+   * still on a busy machine), and the engine turns connections past Most sessions away at accept,
+   * so a probe could take the place of a client the test sends next.
+   */
+  static void awaitListening(InMemoryLogRepository logs, int port) throws Exception {
+    String said = " on " + port + "/tcp.";
+    long end = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+    while (System.nanoTime() < end) {
+      for (var l : logs.lines(LogQuery.all(10_000))) {
+        if (l.text().startsWith("Listening for ") && l.text().endsWith(said)) return;
+      }
+      Thread.sleep(20);
+    }
+    throw new IllegalStateException("not listening on " + port);
+  }
+
+  /**
+   * Waits until a connection to this port is accepted. The connection counts as one of the node's
+   * sessions for a while after: only where the next clients leave room for it.
+   */
   static void awaitListening(int port) throws Exception {
     long end = System.nanoTime() + Duration.ofSeconds(20).toNanos();
     while (System.nanoTime() < end) {

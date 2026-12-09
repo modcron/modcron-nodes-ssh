@@ -68,7 +68,7 @@ public final class SmallHeapUploadsMain {
     List<Connection> wires = List.of(TestFlow.wire("up", "out", "sink"));
     engine.configure().putFlow(new Flow("f", ns, "f", "", nodes, wires, List.of()));
     engine.configure().deploy("test");
-    SmallHeapServerMain.awaitListening(port);
+    SmallHeapServerMain.awaitListening(logs, port);
 
     List<Process> clients = new ArrayList<>();
     for (int i = 0; i < uploads; i++) {
