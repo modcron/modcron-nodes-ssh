@@ -7,7 +7,6 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -18,7 +17,7 @@ import org.junit.jupiter.api.Test;
  */
 class SmallHeapUploadsTest {
   static List<String> run(int largestMib, int sessions, int uploads, int fileMib) throws Exception {
-    Assumptions.assumeTrue(OpenSshClientsTest.has("sftp"), "no sftp program here");
+    RequiredTools.need("sftp", "no sftp program here");
     String java = System.getProperty("java.home") + File.separator + "bin" + File.separator + "java";
     Process p =
         new ProcessBuilder(

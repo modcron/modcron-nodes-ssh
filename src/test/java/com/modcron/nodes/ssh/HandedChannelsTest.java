@@ -109,6 +109,7 @@ class HandedChannelsTest {
       }
 
       // OpenSSH's ssh, where the machine has it
+      RequiredTools.failIfRequired("ssh");
       if (OpenSshClientsTest.has("ssh")) {
         Path key = folder.resolve("id");
         Files.writeString(key, TestKeys.text("ed25519"));

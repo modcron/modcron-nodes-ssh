@@ -2,7 +2,6 @@
 package com.modcron.nodes.ssh;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.modcron.node.Message;
 import com.modcron.testing.NodeHarness;
@@ -60,7 +59,7 @@ class OpenSshClientsTest {
 
   @Test
   void openSshSftpUploadsAFile() throws Exception {
-    assumeTrue(has("sftp"), "no sftp program here");
+    RequiredTools.need("sftp", "no sftp program here");
     Path file = dir.resolve("report.csv");
     Files.writeString(file, "a,b\n1,2\n");
     try (NodeHarness h =
@@ -89,7 +88,7 @@ class OpenSshClientsTest {
 
   @Test
   void openSshSshRunsACommandThroughTheFlow() throws Exception {
-    assumeTrue(has("ssh"), "no ssh program here");
+    RequiredTools.need("ssh", "no ssh program here");
     var t = new SshInTest();
     t.port = port;
     t.client = new TestClient();

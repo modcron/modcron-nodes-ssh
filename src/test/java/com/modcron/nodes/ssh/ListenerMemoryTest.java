@@ -20,7 +20,7 @@ class ListenerMemoryTest {
 
   @Test
   void aSessionHoldsNoMoreThanTheEngineChargesForIt() throws Exception {
-    org.junit.jupiter.api.Assumptions.assumeTrue(OpenSshClientsTest.has("sftp"), "no sftp program here");
+    RequiredTools.need("sftp", "no sftp program here");
     int port = TestClient.freePort();
     java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("mem");
     java.nio.file.Path key = dir.resolve("id");
