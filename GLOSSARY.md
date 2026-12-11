@@ -6,6 +6,11 @@ these texts always say **SSH connection** in full.
 
 **Allowed public keys** — The keys that may sign in to SFTP In or SSH In, one per line as in `authorized_keys`.
 
+**Caller (SSH In)** — A client whose command waits for its answer. The engine holds it until a message reaches SSH In's
+reply connector (the answer: standard output, standard error, exit code; once), the deadline passes (exit code 124), or
+the client leaves.
+_Avoid_: session, request, call
+
 **Command** — The text SSH Command sends to the server to run, once per message, in the account's login shell. A
 command that may have reached the server is never sent again.
 _Avoid_: script, job
@@ -37,9 +42,9 @@ start and kept in the node's own secrets; `rotate-host-key` replaces it.
 data for that namespace, keyed by host and port, and checked at every connect after. `forget-host-key` forgets it.
 _Avoid_: known host, cached key
 
-**Session (SSH In)** — One client's command waiting for its answer, named in the message by `session`; SSH Response
-answers it once, before the deadline, or it is gone.
-_Avoid_: request, call
+
+**Reply connector** — SSH In's input for the answer: a message wired back to it answers the caller its request came
+from. The only way to answer; SSH Response is removed.
 
 **SSH connection** — One signed-in connection to an SSH server, shared by every node whose service has the same
 settings, kept up while any of them runs. Commands and SFTP operations each open a channel on it.

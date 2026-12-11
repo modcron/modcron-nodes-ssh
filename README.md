@@ -2,7 +2,7 @@
 
 A Modcron plugin with SSH nodes: **SSH Command** runs a command on an SSH server, and **SFTP** reads, writes, lists, deletes, renames and makes files and folders there. Both sign in through an **SSH server** service, and nodes with the same service settings share one SSH connection.
 
-Package `com.modcron.nodes.ssh`, artifact `com.modcron:modcron-nodes-ssh`, plugin id `modcron-nodes-ssh`. It uses [Apache MINA SSHD](https://mina.apache.org/sshd-project/) 2.20.1, shaded into the jar and relocated under `com.modcron.ssh.shaded`, so a server or another plugin with its own copy never meets it. **Which version for which server:** 0.1.x is for Modcron 0.3.0-rc1 (Node API 0.4); 0.2.x needs Node API 0.6 (the secrets store for the generated key, and the server's accept for SFTP In and SSH In) and does not load on 0.3.0-rc1.
+Package `com.modcron.nodes.ssh`, artifact `com.modcron:modcron-nodes-ssh`, plugin id `modcron-nodes-ssh`. It uses [Apache MINA SSHD](https://mina.apache.org/sshd-project/) 2.20.1, shaded into the jar and relocated under `com.modcron.ssh.shaded`, so a server or another plugin with its own copy never meets it. **Which version for which server:** 0.1.x is for Modcron 0.3.0-rc1 (Node API 0.4); 0.2.x needs Node API 0.6 (the secrets store for the generated key, and the server's accept for SFTP In and SSH In) and does not load on 0.3.0-rc1; 0.3.x needs Node API 0.9 (SSH In's reply connector, held by the engine).
 
 **Status: beta.** The plugin has been tried against a real OpenSSH 10 server (a command, an SFTP round trip, a generated key accepted by the server, a host key remembered and a changed one refused). **Not tried:** other SSH servers, RSA and ECDSA keys, arm64. Its tests run against an SSH server of their own, started on this machine. It is young: expect rough edges, and tell us what you find.
 
@@ -17,8 +17,7 @@ Both are in the palette category `ssh` (labelled "SSH").
 | SSH Command | `ssh-command` | Runs a command and puts `{exitCode, stdout, stderr, stdoutCut, stderrCut, durationMs}` at *Result path* (`payload` by default) |
 | SFTP | `sftp` | One *Operation* per message: `read`, `write`, `list`, `delete`, `rename`, `mkdir` |
 | SFTP In | `sftp-in` | Trigger (0.2): listens for SFTP uploads; each file a client writes and closes starts a flow, the file attached |
-| SSH In | `ssh-in` | Trigger (0.2): listens for SSH commands; `ssh -p <port> user@host '<command>'` starts a flow and waits for SSH Response |
-| SSH Response | `ssh-response` | Answers the command SSH In received: standard output, standard error, exit code |
+| SSH In | `ssh-in` | Trigger (0.2): listens for SSH commands; `ssh -p <port> user@host '<command>'` starts a flow, and the message wired back to its reply connector (0.3) answers it: standard output, standard error, exit code |
 
 Failures go to the node's error output, in words. A test run (simulate) connects to nothing: it says what would run or move (the server, the command, the path, the mode and the size), so both node types are safe to simulate.
 
@@ -65,12 +64,20 @@ SFTP In and SSH In make Modcron listen for SSH clients, such as a scanner that u
 - **When the flow cannot take the file** (its inboxes are full), the client's close is refused, "busy, try again": the client knows the file did not arrive.
 - **Every refused upload is also said in the node log** (at most one line every 10 s; refusals in between are counted and said when the 10 s end): many clients, OpenSSH's `sftp` among them, show only "Failure", not the words.
 
-### SSH In and SSH Response
+### SSH In
 
-- `ssh -p <port> user@host '<command>'` starts a flow: payload `{command, user, keyFingerprint, stdin, session}`. *stdin* is what the client sent, up to *Largest input* (1 MiB by default); a client that sends nothing within a second sends none (so `ssh` without `-n` does not hang). Past the limit: "input too large".
-- **SSH Response** answers it, found by *Session* (`payload.session`): *Standard output* and *Standard error* (paths, `payload.stdout` and `payload.stderr`; text as it is, anything else as its JSON text) and an *Exit code* (0, or a number at *Exit code path*). Then the client's command ends with that code.
-- *Deadline* on SSH In (60 s): without an answer by then, the client gets exit code 124 and "No answer from the flow in time". An answer for a client that is gone, timed out or answered already goes to SSH Response's error output: "The caller is gone".
-- When the flow cannot take the command: exit code 75, "busy, try again". When the server has no working memory for the input: exit code 75, "busy, try again shortly: the server is short of working memory for this input now".
+- `ssh -p <port> user@host '<command>'` starts a flow: payload `{command, user, keyFingerprint, stdin}`. *stdin* is what the client sent, up to *Largest input* (1 MiB by default); a client that sends nothing within a second sends none (so `ssh` without `-n` does not hang). Past the limit: "input too large".
+- **The answer:** wire the flow's answer back to SSH In's **reply connector** (any node may connect to it). That message gives the client its standard output and standard error (the *Answer* settings: paths, `payload.stdout` and `payload.stderr` by default; text as it is, anything else as its JSON text) and its exit code (*Answer: exit code*, 0, or a number at *Answer: exit code path*). Then the client's command ends with that code. Only the first answer counts.
+- An answer that cannot be made (an exit code that is not a number from 0 to 255) ends the command with exit code 1 and "The flow could not make its answer: its exit code or output could not be read."; the message leaves by the error output with the reason.
+- *Deadline* on SSH In (60 s): without an answer by then, the client gets exit code 124 and "No answer from the flow in time". Nothing wired back to the reply connector means every client gets that; the draft check warns.
+- The engine holds each waiting client (not the node): a client that leaves is let go at once, and an answer that comes after it left, or after the deadline, writes nothing. The output **done** gives one message per finished command; its status is the exit code sent.
+- When the flow cannot take the command: exit code 75, "busy, try again". When the server has no working memory for the input: exit code 75, "busy, try again shortly: the server is short of working memory for this input now". When the flow can no longer answer (the node was removed, the server is stopping): exit code 75, "The flow can no longer answer this command. Try again in a moment."
+
+### Moving from 0.2 to 0.3
+
+- **SSH Response is removed: wire the answer back to SSH In.** A flow that still has an SSH Response node shows it as not installed; connect the node before it to SSH In's reply connector instead and delete the SSH Response node. Its *Standard output*, *Standard error*, *Exit code* and *Exit code path* settings are now SSH In's *Answer* settings, with the same defaults.
+- Until then, an SSH In whose flow wires nothing back answers every client with exit code 124 at the deadline.
+- The payload no longer has `session` (it only served SSH Response).
 
 ## The service
 
@@ -137,8 +144,9 @@ Everything runs against an in-process Apache MINA SSHD server on 127.0.0.1 (`Tes
 - commands: exit codes, standard error, the output caps (and a character cut in two), the time limit, standard input, and that a command is never sent twice (time limit, a connection lost while it runs);
 - every SFTP operation, and that a `replace` whose write fails leaves the old file and no temporary file;
 - connection sharing between nodes and node types, a drop and reconnect, an unreachable server and its alarm, and the server's connections share refusing then giving room;
+- SSH In answered by its reply connector (output, error and exit code; an answer that cannot be made), the deadline's exit code 124, a flow that cannot take the command, a node saved by 0.2, a client that leaves mid-command, input cut short by a dropped connection, and input over the limit;
 - simulate (nothing connects) and the draft check's warnings and refusals;
-- the small heap: two SSH Commands with 1 MiB of output each, and two SFTP reads of 16 MiB each, in a JVM of 128 MB that exits on running out of memory; each answer is a result or a refusal in words;
+- the small heap: two SSH Commands with 1 MiB of output each, and two SFTP reads of 16 MiB each, in a JVM of 128 MB that exits on running out of memory; each answer is a result or a refusal in words; and two SSH In commands at once, each with 1 MiB of input answered by the reply connector with 1 MiB of output, in a JVM with the image's heap and collector for 128 MB;
 - plugin unload: the plugin's class loader is collected after its SSH connections are stopped;
 - the memory and threads an SSH connection holds, against what it declares.
 

@@ -105,25 +105,6 @@ class ListeningTest {
   }
 
   @Test
-  void aCallerGoneBeforeTheAnswerSendsSshResponsesMessageToItsErrorOutput() throws Exception {
-    var t = new SshInTest();
-    t.port = port;
-    t.client = client;
-    t.flow(30);
-    engine = t.engine;
-    try (ClientSession s = client.signIn(port, "a", TestKeys.pair("ed25519"), null)) {
-      var ch = s.createExecChannel("wait");
-      ch.open().verify(Duration.ofSeconds(5));
-      ch.getInvertedIn().close();
-      Thread.sleep(300); // the flow has the command; the client leaves before the answer
-      s.close(true);
-    }
-    Message gone = TestFlow.Sink.of("ssh-in-test-error-" + port).poll(10, TimeUnit.SECONDS);
-    assertThat(gone).isNotNull();
-    assertThat(gone.error().what()).contains("The caller is gone");
-  }
-
-  @Test
   void simulateOpensNoListenerForSshIn() throws Exception {
     try (NodeHarness h =
         NodeHarness.of(SshIn.class).socketsAnyPort()

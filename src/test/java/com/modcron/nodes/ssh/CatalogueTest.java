@@ -15,8 +15,8 @@ import org.junit.jupiter.api.Test;
 class CatalogueTest {
   static final List<Class<?>> TYPES = List.of(SshCommand.class, Sftp.class);
 
-  /** The server side: the listening triggers and the node that answers SSH In. */
-  static final List<Class<?>> SERVER_TYPES = List.of(SftpIn.class, SshIn.class, SshResponse.class);
+  /** The server side: the listening triggers. */
+  static final List<Class<?>> SERVER_TYPES = List.of(SftpIn.class, SshIn.class);
 
   @Test
   void everyNodeTypeIsDescribedAndEveryFieldHasHelp() {
@@ -167,14 +167,14 @@ class CatalogueTest {
         .contains("com.modcron.nodes.ssh.Sftp")
         .contains("com.modcron.nodes.ssh.SftpIn")
         .contains("com.modcron.nodes.ssh.SshIn")
-        .contains("com.modcron.nodes.ssh.SshResponse")
-        .contains("com.modcron.nodes.ssh.SshService");
+        .contains("com.modcron.nodes.ssh.SshService")
+        .doesNotContain("SshResponse"); // removed: SSH In answers by its reply connector
   }
 
   @Test
   void theServerSideIsDescribedAndTakesOutsideInput() {
     List<NodeTypeInfo> types = load(SERVER_TYPES);
-    assertThat(types).hasSize(3);
+    assertThat(types).hasSize(2);
     for (NodeTypeInfo t : types) {
       assertThat(t.description()).as(t.id()).isNotBlank();
       assertThat(t.icon()).as(t.id()).isNotBlank();
@@ -182,7 +182,8 @@ class CatalogueTest {
         assertThat(f.help()).as(t.id() + "." + f.name()).isNotBlank();
         assertThat(f.label()).as(t.id() + "." + f.name()).isNotBlank();
       }
-      if (t.kind().equals("trigger")) {
+      assertThat(t.kind()).isEqualTo("trigger");
+      {
         assertThat(t.category()).isEqualTo("triggers");
         assertThat(t.controlActions()).extracting("name").containsExactly("rotate-host-key");
         assertThat(t.controlActions()).extracting("label").containsExactly("Rotate host key");
@@ -192,9 +193,6 @@ class CatalogueTest {
         assertThat(password.showWhen()).isEqualTo("alsoPassword=true");
         assertThat(t.fields().stream().filter(f -> f.name().equals("alsoPassword")).findFirst().get().help())
             .contains("cameras, scanners and printers");
-      } else {
-        assertThat(t.id()).isEqualTo("ssh-response");
-        assertThat(t.category()).isEqualTo("ssh");
       }
     }
     // a trigger takes outside input: the annotation, read where the draft check reads it

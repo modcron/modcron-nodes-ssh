@@ -93,7 +93,8 @@ class OpenSshClientsTest {
     t.port = port;
     t.client = new TestClient();
     try {
-      t.flow(30);
+      t.key = "ssh-openssh-" + port + "-";
+      t.flow(new SshInTest.Shape(true, false, 30));
       List<String> c = common("ssh", "-p");
       c.addAll(List.of("-n", "builder@127.0.0.1", "deploy now"));
       String out = run(c, null);

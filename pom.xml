@@ -20,10 +20,11 @@
   <properties>
     <maven.compiler.release>26</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <!-- The Node API this plugin compiles against: 0.2.x needs Node API 0.6 (own secrets, the sockets accept,
-         simulating()), not published yet; 0.1.x was built against 0.3.0-rc1's Node API 0.4.0.
+    <!-- The Node API this plugin compiles against: 0.3.x needs Node API 0.9 (SSH In's reply connector and
+         the holds-caller fact); 0.2.x needed Node API 0.6 (own secrets, the sockets accept, simulating());
+         0.1.x was built against 0.3.0-rc1's Node API 0.4.0.
          The annotation processor records the version in the jar (META-INF/modcron/node-api-version). -->
-    <modcron.node-api.version>0.7.0</modcron.node-api.version>
+    <modcron.node-api.version>0.9.0-SNAPSHOT</modcron.node-api.version>
     <!-- The Modcron build whose engine and test harness the tests run on (not the Node API). -->
     <modcron.version>0.3.0-SNAPSHOT</modcron.version>
     <jackson.version>3.3.0</jackson.version>

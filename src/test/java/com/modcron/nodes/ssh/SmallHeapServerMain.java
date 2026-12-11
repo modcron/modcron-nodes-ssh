@@ -25,7 +25,7 @@ import org.apache.sshd.sftp.client.SftpClientFactory;
 /**
  * Run by {@link SmallHeapTest} in a JVM of its own with a small heap: a real engine with TWO SFTP In
  * nodes, each sent a 16 MiB file at once (the default largest), and an SSH In node sent a burst of
- * commands answered by SSH Response, all on loopback. Prints one line per upload ("read" when the
+ * commands answered by the reply connector, all on loopback. Prints one line per upload ("read" when the
  * flow has the whole file, or "refused: " and the client's words) and per command ("answered" or
  * "refused: " and the exit code and words).
  */
@@ -40,7 +40,7 @@ public final class SmallHeapServerMain {
     Engine engine =
         Engine.builder()
             .classPathNodeTypes(false)
-            .nodeTypes(SftpIn.class, SshIn.class, SshResponse.class, SshInTest.Echo.class, TestFlow.Sink.class)
+            .nodeTypes(SftpIn.class, SshIn.class, SshInTest.Echo.class, TestFlow.Sink.class)
             .ownSecrets(new com.modcron.engine.spi.OwnSecretsStore.InMemory())
             .socketsAnyPort(true, "127.0.0.1", Map.of())
             .logRepository(logs)
@@ -57,11 +57,10 @@ public final class SmallHeapServerMain {
     }
     nodes.add(TestFlow.node("cmd", "ssh-in", Map.of("socket", ports[2] + "/tcp", "allowedKeys", keys, "mostSessions", BURST)));
     nodes.add(TestFlow.node("echo", "ssh-test-echo", Map.of()));
-    nodes.add(TestFlow.node("resp", "ssh-response", Map.of()));
     wires.add(TestFlow.wire("cmd", "out", "echo"));
-    wires.add(TestFlow.wire("echo", "out", "resp"));
+
     String ns = engine.configure().draft().configuration().namespaces().getFirst().id();
-    engine.configure().putFlow(new Flow("f", ns, "f", "", nodes, wires, List.of()));
+    engine.configure().putFlow(TestFlow.flow(ns, nodes, wires, List.of(TestFlow.answer("echo", "cmd"))));
     engine.configure().deploy("test");
     for (int p : ports) awaitListening(logs, p);
 

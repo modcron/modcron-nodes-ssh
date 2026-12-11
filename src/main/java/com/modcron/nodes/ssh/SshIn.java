@@ -4,8 +4,13 @@ package com.modcron.nodes.ssh;
 import com.modcron.node.ConnectionNeed;
 import com.modcron.node.ControlAction;
 import com.modcron.node.DraftView;
+import com.modcron.node.Fact;
+import com.modcron.node.Facts;
 import com.modcron.node.Field;
 import com.modcron.node.FieldKind;
+import com.modcron.node.HeldCaller;
+import com.modcron.node.Message;
+import com.modcron.node.NodeError;
 import com.modcron.node.NodeType;
 import com.modcron.node.Problem;
 import com.modcron.node.ServiceView;
@@ -20,9 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import org.apache.sshd.server.Environment;
 import org.apache.sshd.server.ExitCallback;
 import org.apache.sshd.server.channel.ChannelSession;
@@ -31,21 +34,26 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Listens for SSH commands: {@code ssh -p <port> user@host '<command>'} starts a flow, and the
- * client waits for SSH Response to answer it (its output and exit code), or for the deadline.
+ * client waits for its answer (output and exit code): a message at this node's reply connector, or
+ * the deadline. The engine holds the caller and keeps the deadline ({@link TriggerHost#emitHeld}).
  */
 @NodeType(
     id = "ssh-in",
     name = "SSH In",
     description =
         "Listens for SSH commands on a socket: ssh -p <port> user@host '<command>' starts a flow with"
-            + " {command, user, keyFingerprint, stdin, session} as the payload, and the client waits"
-            + " for SSH Response to answer it with output and an exit code. Without an answer by the"
-            + " deadline it gets exit code 124. Nothing runs on this server: the flow decides what a"
-            + " command means. A trigger has no error output."
+            + " {command, user, keyFingerprint, stdin} as the payload, and the client waits for the"
+            + " flow to answer it: a message sent to this node's reply connector (any node may"
+            + " connect to it) gives the client its standard output, standard error and exit code"
+            + " (see the Answer settings). Without an answer by the deadline the client gets exit"
+            + " code 124. The output done says how each command ended; its status is the exit code"
+            + " sent. Nothing runs on this server: the flow decides what a command means. A trigger"
+            + " has no error output."
             + SftpIn.ACTIONS,
     category = "triggers",
     icon = "terminal",
-    takesOutsideInput = true)
+    takesOutsideInput = true,
+    replyConnector = true)
 public class SshIn implements TriggerNode<SshIn.Config> {
 
   /** The largest standard input, in KiB, whatever Largest input says. */
@@ -92,12 +100,63 @@ public class SshIn implements TriggerNode<SshIn.Config> {
               label = "Deadline (seconds)",
               defaultValue = "60",
               help =
-                  "How long the client waits for SSH Response, 1 to 3600 seconds. Past it the"
+                  "How long the client waits for the flow's answer, 1 to 3600 seconds. Past it the"
                       + " client gets exit code 124 and \"No answer from the flow in time\".")
-          Integer deadlineSeconds) {}
+          Integer deadlineSeconds,
+      @Field(
+              label = "Answer: standard output",
+              kind = FieldKind.PATH,
+              defaultValue = "\"payload.stdout\"",
+              help = SshAnswer.STDOUT_HELP)
+          String stdout,
+      @Field(
+              label = "Answer: standard error",
+              kind = FieldKind.PATH,
+              defaultValue = "\"payload.stderr\"",
+              help = SshAnswer.STDERR_HELP)
+          String stderr,
+      @Field(
+              label = "Answer: exit code",
+              defaultValue = "0",
+              help = SshAnswer.EXIT_CODE_HELP)
+          Integer exitCode,
+      @Field(
+              label = "Answer: exit code path",
+              kind = FieldKind.PATH,
+              help = SshAnswer.EXIT_CODE_PATH_HELP)
+          String exitCodePath) {
 
-  /** The commands waiting for SSH Response, by session id, server-wide. */
-  static final Map<String, Waiting> WAITING = new ConcurrentHashMap<>();
+    /** Answered by the payload's stdout, stderr and exit code 0, as the settings' defaults. */
+    public Config(
+        String socket,
+        String allowedKeys,
+        Boolean alsoPassword,
+        String user,
+        String password,
+        Integer mostSessions,
+        Integer largestInputKib,
+        Integer deadlineSeconds) {
+      this(
+          socket, allowedKeys, alsoPassword, user, password, mostSessions, largestInputKib,
+          deadlineSeconds, null, null, null, null);
+    }
+  }
+
+  static final String TIMED_OUT = "No answer from the flow in time\n";
+
+  static final String GONE = "The flow can no longer answer this command. Try again in a moment.\n";
+
+  static final String NOT_ANSWERABLE =
+      "The flow could not make its answer: its exit code or output could not be read.\n";
+
+  /** The commands waiting for their answer now, server-wide (for tests and the help's bound). */
+  private static final java.util.concurrent.atomic.AtomicInteger OPEN =
+      new java.util.concurrent.atomic.AtomicInteger();
+
+  /** How many commands wait for their answer now, server-wide. */
+  static int waitingNow() {
+    return OPEN.get();
+  }
 
   private volatile SshListener listener;
   private volatile TriggerHost<Config> hostForActions;
@@ -113,7 +172,9 @@ public class SshIn implements TriggerNode<SshIn.Config> {
     Duration deadline = Duration.ofSeconds(c.deadlineSeconds() == null ? 60 : c.deadlineSeconds());
     listener =
         Listening.start(
-            host, options, server -> server.setCommandFactory((channel, command) -> new In(host, command, limit, deadline)));
+            host, options, server ->
+                server.setCommandFactory(
+                    (channel, command) -> new In(host, command, limit, deadline, c)));
     host.log().info("Listening for SSH commands on " + c.socket() + ".");
   }
 
@@ -155,28 +216,64 @@ public class SshIn implements TriggerNode<SshIn.Config> {
           (long) (c.largestInputKib() == null ? 1024 : c.largestInputKib()) << 10);
     }
     SshNodes.checkSeconds("deadlineSeconds", c.deadlineSeconds(), 3600, problems);
+    SshAnswer.check(c.stdout(), c.stderr(), c.exitCode(), c.exitCodePath(), problems);
+    if (draft != null
+        && !draft.replyConnected()
+        && draft.downstreamHas(Fact.answersCaller()) == DraftView.Reach.NO) {
+      problems.add(
+          Problem.warning(
+              null,
+              "Nobody answers: clients get exit code 124 after "
+                  + (c.deadlineSeconds() == null ? 60 : c.deadlineSeconds())
+                  + " s. Wire the answer back to this node's reply connector."));
+    }
     return problems;
+  }
+
+  @Override
+  public Facts facts(Config c) {
+    return Facts.of(Fact.holdsCaller()); // a client waits on every command
   }
 
   /** A command waiting for its answer: how to answer it, once. */
   static final class Waiting {
-    final String namespaceId;
     private final OutputStream out;
     private final OutputStream err;
     private final ExitCallback exit;
     private boolean done;
 
-    Waiting(String namespaceId, OutputStream out, OutputStream err, ExitCallback exit) {
-      this.namespaceId = namespaceId;
+    Waiting(OutputStream out, OutputStream err, ExitCallback exit) {
+      OPEN.incrementAndGet();
       this.out = out;
       this.err = err;
       this.exit = exit;
     }
 
     /** Answers the client; false if it was answered or ended already. */
-    synchronized boolean answer(byte[] stdout, byte[] stderr, int code) {
-      if (done) return false;
-      done = true;
+    boolean answer(SshAnswer a) {
+      return answer(a.stdout(), a.stderr(), a.exitCode());
+    }
+
+    /** Whether the command was answered or ended. */
+    synchronized boolean done() {
+      return done;
+    }
+
+    /** Answers the client; false if it was answered or ended already. */
+    boolean answer(byte[] stdout, byte[] stderr, int code) {
+      synchronized (this) {
+        if (done) return false;
+        done = true;
+      }
+      OPEN.decrementAndGet();
+      // Written on a thread of its own: a write waits while the client's window is full, and the
+      // node that answers (or the engine's deadline) must not wait on a slow client. The thread ends
+      // when the client has it all, or when its session closes (it left, or its idle limit).
+      Thread.ofVirtual().name("ssh-in-answer").start(() -> write(stdout, stderr, code));
+      return true;
+    }
+
+    private void write(byte[] stdout, byte[] stderr, int code) {
       try {
         if (stdout.length > 0) {
           out.write(stdout);
@@ -190,11 +287,15 @@ public class SshIn implements TriggerNode<SshIn.Config> {
         // the client is gone; it gets nothing more
       }
       exit.onExit(code);
-      return true;
     }
 
-    synchronized void gone() {
-      done = true;
+    /** The client left: nothing more is written to it. */
+    void gone() {
+      synchronized (this) {
+        if (done) return;
+        done = true;
+      }
+      OPEN.decrementAndGet();
     }
   }
 
@@ -204,18 +305,21 @@ public class SshIn implements TriggerNode<SshIn.Config> {
     private final String command;
     private final long limit;
     private final Duration deadline;
-    private final String session = "ssh-" + UUID.randomUUID();
+    private final Config config;
+    private final String name = "ssh-in-" + UUID.randomUUID();
     private InputStream in;
     private OutputStream out;
     private OutputStream err;
     private ExitCallback exit;
     private volatile Thread reader;
+    private volatile Waiting waiting;
 
-    In(TriggerHost<Config> host, String command, long limit, Duration deadline) {
+    In(TriggerHost<Config> host, String command, long limit, Duration deadline, Config config) {
       this.host = host;
       this.command = command;
       this.limit = limit;
       this.deadline = deadline;
+      this.config = config;
     }
 
     @Override
@@ -243,10 +347,11 @@ public class SshIn implements TriggerNode<SshIn.Config> {
       var s = channel.getServerSession();
       String user = SshListener.user(s);
       String fp = SshListener.keyFingerprint(s);
-      Waiting w = new Waiting(host.node().namespaceId(), out, err, exit);
+      Waiting w = new Waiting(out, err, exit);
+      waiting = w;
       reader =
           Thread.ofVirtual()
-              .name("ssh-in-" + session)
+              .name(name)
               .start(() -> run(w, user, fp));
     }
 
@@ -281,28 +386,19 @@ public class SshIn implements TriggerNode<SshIn.Config> {
       if (fp == null) p.putNull("keyFingerprint");
       else p.put("keyFingerprint", fp);
       if (stdin != null) p.put("stdin", stdin);
-      p.put("session", session);
-      WAITING.put(session, w);
+      if (w.done()) return; // the client left while it sent its input: no flow is started
       try {
-        host.emit("out", host.newMessage(p));
+        // The engine holds the caller and keeps the deadline: it calls the caller once, with a
+        // message from the reply connector, at the deadline, or when the command cannot finish.
+        host.emitHeld("out", host.newMessage(p), deadline, new Caller(w, config));
       } catch (TriggerDisabled e) { // Overloaded too: the flow is busy
-        WAITING.remove(session, w);
         w.answer(new byte[0], "busy, try again: the flow cannot take this command now\n".getBytes(StandardCharsets.UTF_8), 75);
         return;
       } catch (RuntimeException e) {
-        WAITING.remove(session, w);
         w.answer(new byte[0], "this command could not start a flow\n".getBytes(StandardCharsets.UTF_8), 1);
         return;
       }
-      held.close(); // the message is the server's to count now
-      try {
-        Thread.sleep(deadline);
-      } catch (InterruptedException e) {
-        return; // the client went away (destroy)
-      }
-      if (WAITING.remove(session, w)) {
-        w.answer(new byte[0], "No answer from the flow in time\n".getBytes(StandardCharsets.UTF_8), 124);
-      }
+      held.close(); // the message is the server's to count now; the engine waits for the answer
     }
 
     /**
@@ -335,10 +431,61 @@ public class SshIn implements TriggerNode<SshIn.Config> {
 
     @Override
     public void destroy(ChannelSession channel) {
-      Waiting w = WAITING.remove(session);
+      Waiting w = waiting;
       if (w != null) w.gone();
       Thread t = reader;
       if (t != null) t.interrupt();
+    }
+  }
+
+  /**
+   * The caller held for the engine: it answers the command once, however it ends. Handing the
+   * answer over writes it to the channel's window and returns; a client that reads slowly costs the
+   * SSH session's own buffers, never the node that sends the reply.
+   */
+  static final class Caller implements HeldCaller {
+    private final Waiting waiting;
+    private final Config config;
+
+    /** What the client got when the reply could not be made into an answer. */
+    private volatile Answered refused;
+
+    Caller(Waiting waiting, Config config) {
+      this.waiting = waiting;
+      this.config = config;
+    }
+
+    @Override
+    public Answered answer(Message message) throws NodeError {
+      if (waiting.done()) return Answered.earlier(); // the client left: nothing to build or write
+      SshAnswer a;
+      try {
+        a = SshAnswer.from(
+            message, config.stdout(), config.stderr(), config.exitCode(), config.exitCodePath());
+      } catch (NodeError e) {
+        // The client is told in words, without the value; the message leaves by the error output
+        // with the reason.
+        Answered given = hand(SshAnswer.words(NOT_ANSWERABLE, 1));
+        if (!given.answeredEarlier()) refused = given;
+        throw e;
+      }
+      return hand(a);
+    }
+
+    @Override
+    public Answered timedOut() {
+      return hand(SshAnswer.words(TIMED_OUT, 124));
+    }
+
+    @Override
+    public Answered gone(String why) {
+      Answered already = refused;
+      if (already != null) return already; // the engine ends the exchange as gone after the refusal
+      return hand(SshAnswer.words(GONE, 75));
+    }
+
+    private Answered hand(SshAnswer a) {
+      return waiting.answer(a) ? new Answered(a.exitCode(), a.size()) : Answered.earlier();
     }
   }
 

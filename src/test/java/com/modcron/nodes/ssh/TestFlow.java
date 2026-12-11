@@ -169,6 +169,25 @@ final class TestFlow implements AutoCloseable {
         from + "-" + output + "-" + to, new Connection.From(from, output), new Connection.To(to));
   }
 
+  /** Wires a node's output back to SSH In's reply connector: its message answers the command. */
+  static com.modcron.engine.configuration.ReplyConnection answer(String from, String sshIn) {
+    return new com.modcron.engine.configuration.ReplyConnection(
+        from + "-answers-" + sshIn,
+        new com.modcron.engine.configuration.ReplyConnection.From(from, "out"),
+        new com.modcron.engine.configuration.ReplyConnection.To(sshIn, "reply"),
+        null);
+  }
+
+  /** A flow with these nodes, connections and connections to reply connectors. */
+  static Flow flow(
+      String ns,
+      List<Node> nodes,
+      List<Connection> wires,
+      List<com.modcron.engine.configuration.ReplyConnection> replies) {
+    return new Flow(
+        "f", ns, "f", "", nodes, wires, List.of(), List.of(), null, null, List.of(), replies);
+  }
+
   static void sleep(long millis) {
     try {
       Thread.sleep(millis);
