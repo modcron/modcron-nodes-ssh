@@ -121,7 +121,7 @@ class CatalogueTest {
                   + " authorized_keys.")
           .contains("For a service of the whole server, Generate key and Replace key need a"
               + " whole-server key.")
-          .contains("encrypted secrets store");
+          .contains("encrypted secrets file");
     } finally {
       engine.shutdown(java.time.Duration.ZERO);
     }

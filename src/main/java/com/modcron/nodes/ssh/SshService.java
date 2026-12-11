@@ -32,20 +32,20 @@ public record SshService(
                 "A private key to sign in with, as the text of the key file: OpenSSH (BEGIN OPENSSH"
                     + " PRIVATE KEY) or PEM (BEGIN RSA PRIVATE KEY, BEGIN EC PRIVATE KEY, BEGIN"
                     + " PRIVATE KEY). Ed25519, ECDSA and RSA keys work. Give this (or use a key"
-                    + " Modcron generates), a Password, or both: the key is tried first. Kept in the secrets store; never shown again"
+                    + " Modcron generates), a Password, or both: the key is tried first. Kept in the server's encrypted secrets file; never shown again"
                     + " and never written to a log line, an error or a message.")
         String privateKey,
     @Field(
             label = "Passphrase",
             kind = FieldKind.SECRET,
-            help = "The private key's passphrase, if it has one. Kept in the secrets store.")
+            help = "The private key's passphrase, if it has one. Kept in the server's encrypted secrets file.")
         String passphrase,
     @Field(
             label = "Password",
             kind = FieldKind.SECRET,
             help =
                 "The account's password. Give this, a Private key, or both: the key is tried"
-                    + " first. Kept in the secrets store.")
+                    + " first. Kept in the server's encrypted secrets file.")
         String password,
     @Field(
             label = "Use a key Modcron generates",

@@ -31,7 +31,7 @@ import org.junit.jupiter.api.Test;
  * until generate-key; the key signs in once its public key is authorized; replace-key makes the old
  * one no longer used; a server service's key is written only by an action with a whole-server key;
  * a key the operator deleted is "No key yet" again; version 0.1's key file is moved into the
- * secrets store; no key material reaches a log line or the configuration; simulate makes none.
+ * secrets file; no key material reaches a log line or the configuration; simulate makes none.
  */
 class GeneratedKeyTest {
   TestServer server;

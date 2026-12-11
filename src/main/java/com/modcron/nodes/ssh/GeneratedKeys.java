@@ -17,11 +17,11 @@ import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyPairResourceW
 /**
  * Sign-in keys Modcron generates for an SSH service: one Ed25519 key per service, kept as an
  * OpenSSH private key text in the service's own secrets ({@code host.ownSecrets(service)}, name
- * {@value #NAME}), in the server's encrypted secrets store. Never logged, never in a message or an
+ * {@value #NAME}), in the server's encrypted secrets file. Never logged, never in a message or an
  * error, never exported.
  *
  * <p>Version 0.1 kept the key in a file in the plugin's data folder ({@value #OLD_FOLDER}); it is
- * moved into the secrets store the first time it is used, and the file deleted ({@link #load}).
+ * moved into the server's encrypted secrets file the first time it is used, and the file deleted ({@link #load}).
  */
 final class GeneratedKeys {
   private GeneratedKeys() {}
@@ -38,7 +38,7 @@ final class GeneratedKeys {
           + " right-click one of its SSH nodes › Generate key, then add the public key the node log"
           + " shows to the server's authorized_keys; Replace key and Show public key are in the"
           + " same menu); the Private key field is then not used. The private key is kept in the"
-          + " server's encrypted secrets store with the service, never shown or exported. For a"
+          + " server's encrypted secrets file with the service, never shown or exported. For a"
           + " service of the whole server, Generate key and Replace key need a whole-server key."
           + " Removing the service in a deploy loses its generated key for good; rolling back"
           + " brings the service back without it: generate again and update authorized_keys.";
@@ -120,7 +120,7 @@ final class GeneratedKeys {
             kept.get(),
             "Deleted the key file version 0.1 kept for service '"
                 + service
-                + "' in this namespace: the service signs in with the one key in the secrets store"
+                + "' in this namespace: the service signs in with the one key in the server's encrypted secrets file"
                 + " now. If that file's key was in a server's authorized_keys (a line ending "
                 + comment(service)
                 + "), remove that line there.");
