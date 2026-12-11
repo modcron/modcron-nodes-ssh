@@ -57,6 +57,11 @@ final class TestFlow implements AutoCloseable {
 
     public record Config(@Field String key) {}
 
+    @Override
+    public com.modcron.node.Facts facts(Config c) {
+      return com.modcron.node.Facts.none(); // plain: the draft check's rules see through it
+    }
+
     static LinkedBlockingQueue<Message> of(String key) {
       return GOT.computeIfAbsent(key, k -> new LinkedBlockingQueue<>());
     }

@@ -44,11 +44,17 @@ class SshInTest {
   InMemoryLogRepository logs;
   String key;
   long inboxBytes;
+  com.modcron.engine.configuration.DeployResult deployed;
 
   /** Answers "you said: <command>" (and the input, if any), or waits when the command is "wait". */
   @NodeType(id = "ssh-test-echo", name = "Echo")
   public static class Echo implements ProcessNode<Echo.Config> {
     public record Config(@Field String note) {}
+
+    @Override
+    public com.modcron.node.Facts facts(Config c) {
+      return com.modcron.node.Facts.none(); // plain: the draft check's rules see through it
+    }
 
     @Override
     public Outputs onMessage(Message in, NodeHost<Config> host) throws Exception {
@@ -151,7 +157,7 @@ class SshInTest {
     String ns = engine.configure().draft().configuration().namespaces().getFirst().id();
     engine.configure().putFlow(TestFlow.flow(ns, nodes, wires, replies));
     try {
-      engine.configure().deploy("test");
+      deployed = engine.configure().deploy("test");
     } catch (com.modcron.engine.DraftInvalid e) {
       throw new AssertionError(e.problems().toString(), e);
     }
@@ -230,11 +236,20 @@ class SshInTest {
     flow(new Shape(true, false, 60), Map.of("exitCodePath", ""));
     assertThat(run("print report", null)).isEqualTo(new Ran("you said: print report\n", "", 0));
     assertThat(run("fail now", null)).isEqualTo(new Ran("you said: fail now\n", "it failed\n", 0));
+    // with its answer wired back, it deploys with no draft warning and no alarm of its own
+    assertThat(deployed.warnings()).filteredOn(w -> "in".equals(w.nodeId())).isEmpty();
+    assertThat(engine.monitor().alarms()).filteredOn(a -> "in".equals(a.nodeId())).isEmpty();
   }
 
   @Test
   void aSavedNodeWithNothingWiredBackGets124AtTheDeadline() throws Exception {
     flow(new Shape(false, false, 1));
+    assertThat(deployed.warnings())
+        .filteredOn(w -> "in".equals(w.nodeId()))
+        .extracting(w -> w.message())
+        .containsExactly(
+            "Nobody answers: clients get exit code 124 after 1 s. Wire the answer back to this"
+                + " node's reply connector.");
     assertThat(run("hello", null)).isEqualTo(new Ran("", "No answer from the flow in time\n", 124));
     assertThat(SshIn.waitingNow()).isZero();
   }
