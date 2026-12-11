@@ -249,9 +249,16 @@ public class SshIn implements TriggerNode<SshIn.Config> {
       this.exit = exit;
     }
 
-    /** Answers the client; false if it was answered or ended already. */
+    /**
+     * Answers the client; false if it was answered or ended already. The answer's working memory
+     * is given back once it is written (or at once, if it is not written).
+     */
     boolean answer(SshAnswer a) {
-      return answer(a.stdout(), a.stderr(), a.exitCode());
+      if (!answer(a.stdout(), a.stderr(), a.exitCode(), a::release)) {
+        a.release();
+        return false;
+      }
+      return true;
     }
 
     /** Whether the command was answered or ended. */
@@ -261,6 +268,10 @@ public class SshIn implements TriggerNode<SshIn.Config> {
 
     /** Answers the client; false if it was answered or ended already. */
     boolean answer(byte[] stdout, byte[] stderr, int code) {
+      return answer(stdout, stderr, code, () -> {});
+    }
+
+    private boolean answer(byte[] stdout, byte[] stderr, int code, Runnable written) {
       synchronized (this) {
         if (done) return false;
         done = true;
@@ -269,7 +280,14 @@ public class SshIn implements TriggerNode<SshIn.Config> {
       // Written on a thread of its own: a write waits while the client's window is full, and the
       // node that answers (or the engine's deadline) must not wait on a slow client. The thread ends
       // when the client has it all, or when its session closes (it left, or its idle limit).
-      Thread.ofVirtual().name("ssh-in-answer").start(() -> write(stdout, stderr, code));
+      Thread.ofVirtual().name("ssh-in-answer").start(
+              () -> {
+                try {
+                  write(stdout, stderr, code);
+                } finally {
+                  written.run();
+                }
+              });
       return true;
     }
 
@@ -390,7 +408,7 @@ public class SshIn implements TriggerNode<SshIn.Config> {
       try {
         // The engine holds the caller and keeps the deadline: it calls the caller once, with a
         // message from the reply connector, at the deadline, or when the command cannot finish.
-        host.emitHeld("out", host.newMessage(p), deadline, new Caller(w, config));
+        host.emitHeld("out", host.newMessage(p), deadline, new Caller(w, config, host.memory()));
       } catch (TriggerDisabled e) { // Overloaded too: the flow is busy
         w.answer(new byte[0], "busy, try again: the flow cannot take this command now\n".getBytes(StandardCharsets.UTF_8), 75);
         return;
@@ -446,11 +464,13 @@ public class SshIn implements TriggerNode<SshIn.Config> {
   static final class Caller implements HeldCaller {
     private final Waiting waiting;
     private final Config config;
+    private final com.modcron.node.NodeMemory memory;
 
     /** What the client got when the reply could not be made into an answer. */
     private volatile Answered refused;
 
-    Caller(Waiting waiting, Config config) {
+    Caller(Waiting waiting, Config config, com.modcron.node.NodeMemory memory) {
+      this.memory = memory;
       this.waiting = waiting;
       this.config = config;
     }
@@ -461,7 +481,21 @@ public class SshIn implements TriggerNode<SshIn.Config> {
       SshAnswer a;
       try {
         a = SshAnswer.from(
-            message, config.stdout(), config.stderr(), config.exitCode(), config.exitCodePath());
+            message,
+            config.stdout(),
+            config.stderr(),
+            config.exitCode(),
+            config.exitCodePath(),
+            memory);
+      } catch (Overloaded e) {
+        // No room for the answer's bytes now: nothing is held. The client is told in words, as
+        // for its input; the message leaves by the error output with what holds the memory.
+        Answered given = hand(SshAnswer.words(SshAnswer.NO_ROOM, 75));
+        if (!given.answeredEarlier()) refused = given;
+        throw new NodeError(
+            "No room in working memory for the answer's output now, so the client got exit code"
+                + " 75 (busy): "
+                + Why.of(e));
       } catch (NodeError e) {
         // The client is told in words, without the value; the message leaves by the error output
         // with the reason.

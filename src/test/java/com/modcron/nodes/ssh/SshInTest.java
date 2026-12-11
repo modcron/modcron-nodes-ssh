@@ -60,6 +60,13 @@ class SshInTest {
     public Outputs onMessage(Message in, NodeHost<Config> host) throws Exception {
       String cmd = in.payload().path("command").asString();
       if (cmd.equals("wait")) Thread.sleep(1500);
+      if (cmd.startsWith("big ")) { // an answer of that many characters, made by the flow
+        var big = in.payload().deepCopy();
+        ((tools.jackson.databind.node.ObjectNode) big)
+            .put("stdout", "y".repeat(Integer.parseInt(cmd.substring(4))))
+            .put("code", 0);
+        return Outputs.to("out", in.withPayload(big));
+      }
       var p = in.payload().deepCopy();
       ((tools.jackson.databind.node.ObjectNode) p)
           .put("stdout", "you said: " + cmd + (in.payload().has("stdin") ? " / " + in.payload().path("stdin").asString() : "") + "\n")
@@ -345,5 +352,19 @@ class SshInTest {
     } finally {
       SftpIn.waitForMemory = waited;
     }
+  }
+
+  @Test
+  void limitTestAnAnswerWithNoRoomInWorkingMemoryIsRefusedInWordsWithExitCode75() throws Exception {
+    flow(new Shape(true, false, 60, 256 * 1024)); // 256 KiB of working memory: 1 MiB has no room
+    Ran r = run("big " + (1 << 20), null);
+    assertThat(r).isEqualTo(new Ran("", SshAnswer.NO_ROOM, 75));
+    Message refused = TestFlow.Sink.of(key + "error").poll(10, TimeUnit.SECONDS);
+    assertThat(refused).isNotNull();
+    assertThat(refused.error().what()).contains("No room in working memory for the answer's output now");
+    assertThat(SshIn.waitingNow()).isZero();
+    // an answer that fits is still given, and the refused one's room was never taken
+    assertThat(run("big 1000", null)).isEqualTo(new Ran("y".repeat(1000), "", 0));
+    assertThat(run("big 1000", null).code()).isZero();
   }
 }
