@@ -18,6 +18,7 @@ Both are in the palette category `ssh` (labelled "SSH").
 | SFTP | `sftp` | One *Operation* per message: `read`, `write`, `list`, `delete`, `rename`, `mkdir` |
 | SFTP In | `sftp-in` | Trigger (0.2): listens for SFTP uploads; each file a client writes and closes starts a flow, the file attached |
 | SSH In | `ssh-in` | Trigger (0.2): listens for SSH commands; `ssh -p <port> user@host '<command>'` starts a flow, and the message wired back to its reply connector (0.3) answers it: standard output, standard error, exit code |
+| SSH Response | `ssh-response` | Kept for old flows (not offered for new nodes): answers the command SSH In received: standard output, standard error, exit code; answer through SSH In's reply connector instead |
 
 Failures go to the node's error output, in words. A test run (simulate) connects to nothing: it says what would run or move (the server, the command, the path, the mode and the size), so both node types are safe to simulate.
 
@@ -66,7 +67,7 @@ SFTP In and SSH In make Modcron listen for SSH clients, such as a scanner that u
 
 ### SSH In
 
-- `ssh -p <port> user@host '<command>'` starts a flow: payload `{command, user, keyFingerprint, stdin}`. *stdin* is what the client sent, up to *Largest input* (1 MiB by default); a client that sends nothing within a second sends none (so `ssh` without `-n` does not hang). Past the limit: "input too large".
+- `ssh -p <port> user@host '<command>'` starts a flow: payload `{command, user, keyFingerprint, stdin}` (and `session`, which only SSH Response in an old flow uses). *stdin* is what the client sent, up to *Largest input* (1 MiB by default); a client that sends nothing within a second sends none (so `ssh` without `-n` does not hang). Past the limit: "input too large".
 - **The answer:** wire the flow's answer back to SSH In's **reply connector** (any node may connect to it). That message gives the client its standard output and standard error (the *Answer* settings: paths, `payload.stdout` and `payload.stderr` by default; text as it is, anything else as its JSON text) and its exit code (*Answer: exit code*, 0, or a number at *Answer: exit code path*). Then the client's command ends with that code. Only the first answer counts.
 - An answer that cannot be made (an exit code that is not a number from 0 to 255) ends the command with exit code 1 and "The flow could not make its answer: its exit code or output could not be read."; the message leaves by the error output with the reason.
 - *Deadline* on SSH In (60 s): without an answer by then, the client gets exit code 124 and "No answer from the flow in time". Nothing wired back to the reply connector means every client gets that; the draft check warns.
@@ -75,9 +76,10 @@ SFTP In and SSH In make Modcron listen for SSH clients, such as a scanner that u
 
 ### Moving from 0.2 to 0.3
 
-- **SSH Response is removed: wire the answer back to SSH In.** A flow that still has an SSH Response node shows it as not installed; connect the node before it to SSH In's reply connector instead and delete the SSH Response node. Its *Standard output*, *Standard error*, *Exit code* and *Exit code path* settings are now SSH In's *Answer* settings, with the same defaults.
-- Until then, an SSH In whose flow wires nothing back answers every client with exit code 124 at the deadline.
-- The payload no longer has `session` (it only served SSH Response).
+- **Old flows keep working.** SSH Response is kept for old flows: a saved flow with it deploys and answers its clients as before, with a quiet hint on the node that says SSH In's reply connector answers now. It is not offered for new nodes. Its settings are unchanged (*Session* `payload.session`, *Standard output*, *Standard error*, *Exit code*, *Exit code path*), and the payload still carries `session` for it. An answer through SSH Response for a client that is gone, timed out or answered already goes to its error output: "The caller is gone".
+- **New flows wire the answer back to SSH In's reply connector** (the *Answer* settings on SSH In have the same names and defaults). To move an old flow over: connect the node before SSH Response to SSH In's reply connector and delete the SSH Response node. SSH In's *Answer* settings then apply, not SSH Response's.
+- The engine holds each command until it is answered (through the reply connector or through SSH Response) or the deadline passes; an answer through SSH Response ends the hold at once, and SSH In's **done** output then says `answered-earlier`.
+- Until a flow answers by either way, an SSH In answers every client with exit code 124 at the deadline.
 
 ## The service
 

@@ -149,6 +149,12 @@ public class SshIn implements TriggerNode<SshIn.Config> {
   static final String NOT_ANSWERABLE =
       "The flow could not make its answer: its exit code or output could not be read.\n";
 
+  /**
+   * The commands waiting for SSH Response, by session id, server-wide: SSH Response is kept for old
+   * flows, and finds its command here. A command leaves it when it is answered or gone.
+   */
+  static final java.util.Map<String, Waiting> WAITING = new java.util.concurrent.ConcurrentHashMap<>();
+
   /** The commands waiting for their answer now, server-wide (for tests and the help's bound). */
   private static final java.util.concurrent.atomic.AtomicInteger OPEN =
       new java.util.concurrent.atomic.AtomicInteger();
@@ -237,13 +243,18 @@ public class SshIn implements TriggerNode<SshIn.Config> {
 
   /** A command waiting for its answer: how to answer it, once. */
   static final class Waiting {
+    final String namespaceId;
     private final OutputStream out;
     private final OutputStream err;
     private final ExitCallback exit;
     private boolean done;
 
-    Waiting(OutputStream out, OutputStream err, ExitCallback exit) {
+    /** The session SSH Response finds this command by. */
+    volatile String session;
+
+    Waiting(String namespaceId, OutputStream out, OutputStream err, ExitCallback exit) {
       OPEN.incrementAndGet();
+      this.namespaceId = namespaceId;
       this.out = out;
       this.err = err;
       this.exit = exit;
@@ -277,6 +288,7 @@ public class SshIn implements TriggerNode<SshIn.Config> {
         done = true;
       }
       OPEN.decrementAndGet();
+      forget();
       // Written on a thread of its own: a write waits while the client's window is full, and the
       // node that answers (or the engine's deadline) must not wait on a slow client. The thread ends
       // when the client has it all, or when its session closes (it left, or its idle limit).
@@ -314,6 +326,12 @@ public class SshIn implements TriggerNode<SshIn.Config> {
         done = true;
       }
       OPEN.decrementAndGet();
+      forget();
+    }
+
+    private void forget() {
+      String id = session;
+      if (id != null) WAITING.remove(id, this);
     }
   }
 
@@ -324,7 +342,8 @@ public class SshIn implements TriggerNode<SshIn.Config> {
     private final long limit;
     private final Duration deadline;
     private final Config config;
-    private final String name = "ssh-in-" + UUID.randomUUID();
+    private final String session = "ssh-" + UUID.randomUUID();
+    private final String name = "ssh-in-" + session;
     private InputStream in;
     private OutputStream out;
     private OutputStream err;
@@ -365,7 +384,8 @@ public class SshIn implements TriggerNode<SshIn.Config> {
       var s = channel.getServerSession();
       String user = SshListener.user(s);
       String fp = SshListener.keyFingerprint(s);
-      Waiting w = new Waiting(out, err, exit);
+      Waiting w = new Waiting(host.node().namespaceId(), out, err, exit);
+      w.session = session;
       waiting = w;
       reader =
           Thread.ofVirtual()
@@ -404,7 +424,10 @@ public class SshIn implements TriggerNode<SshIn.Config> {
       if (fp == null) p.putNull("keyFingerprint");
       else p.put("keyFingerprint", fp);
       if (stdin != null) p.put("stdin", stdin);
+      p.put("session", session); // for SSH Response in old flows: a new flow does not need it
       if (w.done()) return; // the client left while it sent its input: no flow is started
+      WAITING.put(session, w);
+      if (w.done()) WAITING.remove(session, w); // it left just now
       try {
         // The engine holds the caller and keeps the deadline: it calls the caller once, with a
         // message from the reply connector, at the deadline, or when the command cannot finish.

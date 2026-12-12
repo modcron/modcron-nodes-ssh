@@ -43,8 +43,12 @@ data for that namespace, keyed by host and port, and checked at every connect af
 _Avoid_: known host, cached key
 
 
+**Session (SSH In)** — One client's command waiting for its answer, named in the message by `session`; SSH Response
+(kept for old flows) answers it once, before the deadline, or it is gone.
+_Avoid_: request, call
+
 **Reply connector** — SSH In's input for the answer: a message wired back to it answers the caller its request came
-from. The only way to answer; SSH Response is removed.
+from. The way to answer in a new flow; SSH Response (kept for old flows) answers by `session` instead.
 
 **SSH connection** — One signed-in connection to an SSH server, shared by every node whose service has the same
 settings, kept up while any of them runs. Commands and SFTP operations each open a channel on it.

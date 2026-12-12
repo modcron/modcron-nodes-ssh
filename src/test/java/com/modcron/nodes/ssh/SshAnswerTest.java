@@ -133,7 +133,7 @@ class SshAnswerTest {
     Memory memory = new Memory(1 << 20);
     var out = new java.io.ByteArrayOutputStream();
     var exited = new java.util.concurrent.CountDownLatch(1);
-    var w = new SshIn.Waiting(out, new java.io.ByteArrayOutputStream(), (code, why, closeImmediately) -> exited.countDown());
+    var w = new SshIn.Waiting("test", out, new java.io.ByteArrayOutputStream(), (code, why, closeImmediately) -> exited.countDown());
     SshAnswer a = SshAnswer.from(message("{\"stdout\":\"hello\"}"), null, null, 0, null, memory);
     assertThat(w.answer(a)).isTrue();
     assertThat(exited.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
