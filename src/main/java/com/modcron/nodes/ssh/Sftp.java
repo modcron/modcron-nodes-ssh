@@ -3,6 +3,7 @@ package com.modcron.nodes.ssh;
 
 import com.modcron.node.Attachment;
 import com.modcron.node.ConnectionNeed;
+import com.modcron.node.ActionLevel;
 import com.modcron.node.ControlAction;
 import com.modcron.node.DraftView;
 import com.modcron.node.Field;
@@ -203,6 +204,7 @@ public class Sftp implements ProcessNode<Sftp.Config> {
   /** Forgets the SSH server's remembered host key in this namespace; the next connect remembers anew. */
   @ControlAction(
       value = "forget-host-key",
+      level = ActionLevel.CONFIGURE,
       label = "Forget host key",
       description =
           "Forget the host key remembered for this node's SSH server in this namespace. Use it"
@@ -216,6 +218,7 @@ public class Sftp implements ProcessNode<Sftp.Config> {
   /** Generates an Ed25519 sign-in key for the node's service; refused if it has one. */
   @ControlAction(
       value = "generate-key",
+      level = ActionLevel.CONFIGURE,
       label = "Generate key",
       description =
           "Generate an Ed25519 sign-in key for this node's SSH service (refused if it has one) and"
@@ -228,6 +231,7 @@ public class Sftp implements ProcessNode<Sftp.Config> {
   /** Replaces the generated key of the node's service with a new one. */
   @ControlAction(
       value = "replace-key",
+      level = ActionLevel.CONFIGURE,
       label = "Replace key",
       description =
           "Replace the generated key of this node's SSH service with a new one and write its"

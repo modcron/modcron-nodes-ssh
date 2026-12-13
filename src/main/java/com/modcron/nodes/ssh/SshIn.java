@@ -2,6 +2,7 @@
 package com.modcron.nodes.ssh;
 
 import com.modcron.node.ConnectionNeed;
+import com.modcron.node.ActionLevel;
 import com.modcron.node.ControlAction;
 import com.modcron.node.DraftView;
 import com.modcron.node.Fact;
@@ -194,6 +195,7 @@ public class SshIn implements TriggerNode<SshIn.Config> {
   /** Makes a new SSH host key for this node. */
   @ControlAction(
       value = "rotate-host-key",
+      level = ActionLevel.CONFIGURE,
       label = "Rotate host key",
       description =
           "Make a new SSH host key for this node, used from the next connection. Clients that"
