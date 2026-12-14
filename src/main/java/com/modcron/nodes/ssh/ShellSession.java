@@ -39,7 +39,7 @@ import tools.jackson.databind.node.ObjectNode;
  * counted in working memory as it is made, and refused in words without room. Writes to the client happen under this session's lock, never on the engine's threads: the
  * held caller only hands the answer over.
  */
-final class Conversation implements Command {
+final class ShellSession implements Command {
 
   /** What is kept of the typing done while a line waits for its answer, in bytes. */
   static final int MOST_AHEAD = 64 * 1024;
@@ -101,9 +101,9 @@ final class Conversation implements Command {
 
     Duration deadline();
 
-    void opened(Conversation c);
+    void opened(ShellSession c);
 
-    void closed(Conversation c);
+    void closed(ShellSession c);
   }
 
   private final Node node;
@@ -135,7 +135,7 @@ final class Conversation implements Command {
   private int lines;
   private final byte[] scratch = new byte[WRITE_BYTES];
 
-  Conversation(Node node) {
+  ShellSession(Node node) {
     this.node = node;
     this.host = node.host();
     this.config = node.config();

@@ -59,7 +59,7 @@ import tools.jackson.databind.node.ObjectNode;
             + "- Interactive mode: `ssh -p <port> user@host` opens a session. Each line you type"
             + " is one message, `{line, session, first, user, keyFingerprint}`, and its answer"
             + " is printed whole, then the prompt. `session` stays the same for the whole session,"
-            + " for flows that keep a conversation by it; `first` is true for its first line."
+            + " for flows that keep something for each session by it; `first` is true for its first line."
             + " Commands keep working as in Commands mode.\n"
             + "\n"
             + "## Output\n"
@@ -102,8 +102,8 @@ import tools.jackson.databind.node.ObjectNode;
             + " p.stdout = p.agent.answer + '\\n'; return message;`\n"
             + "- → this node's reply connector: the answer is printed, then the prompt.\n"
             + "- done → JS Function (Stores: `chats`): `if (message.payload.reason)"
-            + " store('chats').delete(message.payload.session); return null;` deletes a session's"
-            + " conversation when it ends (`forgetAfter` catches any left behind).\n"
+            + " store('chats').delete(message.payload.session); return null;` deletes what the Agent"
+            + " kept for that session when it ends (`forgetAfter` catches any left behind).\n"
             + "- To end a session from the flow (on \"bye\", say), set `payload.close` to true.\n"
             + "\n"
             + "## Limits\n"
@@ -307,7 +307,7 @@ public class SshIn implements TriggerNode<SshIn.Config> {
   private volatile TriggerHost<Config> hostForActions;
 
   /** The sessions open now on this node (Interactive mode). */
-  private final java.util.Set<Conversation> sessions = java.util.concurrent.ConcurrentHashMap.newKeySet();
+  private final java.util.Set<ShellSession> sessions = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
   @Override
   public void start(TriggerHost<Config> host) throws Exception {
@@ -318,21 +318,21 @@ public class SshIn implements TriggerNode<SshIn.Config> {
     var options =
         Listening.options(
             host, c.socket(), c.allowedKeys(), c.alsoPassword(), c.user(), c.password(), c.mostSessions(), 0,
-            interactive ? Conversation.HELD_BYTES : 0);
+            interactive ? ShellSession.HELD_BYTES : 0);
     long limit = (long) (c.largestInputKib() == null ? 1024 : c.largestInputKib()) << 10;
     Duration deadline = Duration.ofSeconds(c.deadlineSeconds() == null ? 60 : c.deadlineSeconds());
-    Conversation.Node node = interactive ? conversations(host, c, deadline) : null;
+    ShellSession.Node node = interactive ? sessionsOf(host, c, deadline) : null;
     listener =
         Listening.start(
             host, options, server -> {
               server.setCommandFactory((channel, command) -> new In(host, command, limit, deadline, c));
               if (interactive) {
-                server.setShellFactory(channel -> new Conversation(node));
+                server.setShellFactory(channel -> new ShellSession(node));
                 server.setChannelFactories(TerminalChannel.factories(server.getChannelFactories()));
                 // the connection's own idle limit only backs up the session's, which waits for answers
                 org.apache.sshd.core.CoreModuleProperties.IDLE_TIMEOUT.set(
                     server,
-                    Conversation.idleUnit.multipliedBy(idleMinutes(c)).plus(deadline).plus(Duration.ofMinutes(1)));
+                    ShellSession.idleUnit.multipliedBy(idleMinutes(c)).plus(deadline).plus(Duration.ofMinutes(1)));
               }
             });
     host.log()
@@ -342,8 +342,8 @@ public class SshIn implements TriggerNode<SshIn.Config> {
                 + ".");
   }
 
-  private Conversation.Node conversations(TriggerHost<Config> host, Config c, Duration deadline) {
-    return new Conversation.Node() {
+  private ShellSession.Node sessionsOf(TriggerHost<Config> host, Config c, Duration deadline) {
+    return new ShellSession.Node() {
       @Override
       public TriggerHost<Config> host() {
         return host;
@@ -360,12 +360,12 @@ public class SshIn implements TriggerNode<SshIn.Config> {
       }
 
       @Override
-      public void opened(Conversation s) {
+      public void opened(ShellSession s) {
         sessions.add(s);
       }
 
       @Override
-      public void closed(Conversation s) {
+      public void closed(ShellSession s) {
         sessions.remove(s);
       }
     };
@@ -378,7 +378,7 @@ public class SshIn implements TriggerNode<SshIn.Config> {
 
   @Override
   public void stop(TriggerHost<Config> host) {
-    for (Conversation s : sessions) s.stop();
+    for (ShellSession s : sessions) s.stop();
     SshListener l = listener;
     listener = null;
     if (l != null) l.close();
@@ -394,7 +394,7 @@ public class SshIn implements TriggerNode<SshIn.Config> {
               + " waiting for their answer are not affected.")
   public void closeSessions() {
     int n = sessions.size();
-    for (Conversation s : sessions) s.closeFromModcron();
+    for (ShellSession s : sessions) s.closeFromModcron();
     TriggerHost<Config> h = hostForActions;
     if (h != null) h.log().info("Closed " + n + (n == 1 ? " session." : " sessions."));
   }

@@ -101,13 +101,13 @@ class InteractiveTest {
     Chat.SEEN.clear();
     Chat.open = new CountDownLatch(0);
     Chat.reached = new CountDownLatch(1);
-    idleUnit = Conversation.idleUnit;
+    idleUnit = ShellSession.idleUnit;
   }
 
   @AfterEach
   void down() {
     Chat.open.countDown();
-    Conversation.idleUnit = idleUnit;
+    ShellSession.idleUnit = idleUnit;
     client.close();
     if (engine != null) engine.shutdown(Duration.ofSeconds(5));
   }
@@ -343,13 +343,13 @@ class InteractiveTest {
 
   @Test
   void theIdleLimitClosesTheSessionInWordsAndDoneSaysIdle() throws Exception {
-    Conversation.idleUnit = Duration.ofMillis(500);
+    ShellSession.idleUnit = Duration.ofMillis(500);
     flow(Map.of("idleMinutes", 1));
     try (Terminal t = terminal()) {
       t.await("> ");
       t.type("one\r");
       t.await("you said: one\r\n> ");
-      assertThat(t.await(Conversation.idleWords(1).replace("\n", "\r\n"))).contains("Closed after 1 minute without input.");
+      assertThat(t.await(ShellSession.idleWords(1).replace("\n", "\r\n"))).contains("Closed after 1 minute without input.");
       assertThat(t.exitCode()).isZero();
     }
     JsonNode end = sessionEnd();
@@ -359,7 +359,7 @@ class InteractiveTest {
 
   @Test
   void aLineWaitingForItsAnswerIsNotIdle() throws Exception {
-    Conversation.idleUnit = Duration.ofMillis(300);
+    ShellSession.idleUnit = Duration.ofMillis(300);
     flow(Map.of("idleMinutes", 1));
     Chat.open = new CountDownLatch(1);
     try (Terminal t = terminal()) {
@@ -439,7 +439,7 @@ class InteractiveTest {
       t.await("> ");
       t.type("wait\r");
       assertThat(Chat.reached.await(10, TimeUnit.SECONDS)).isTrue();
-      t.type("a".repeat(Conversation.MOST_AHEAD + 10));
+      t.type("a".repeat(ShellSession.MOST_AHEAD + 10));
       t.await("Too much typed while waiting for the answer: 64 KB at most. The rest was left out.");
       Chat.open.countDown();
       t.await("you said: wait\r\n> ");

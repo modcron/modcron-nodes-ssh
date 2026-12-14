@@ -49,7 +49,7 @@ _Avoid_: known host, cached key
 **Reply connector** — SSH In's input for the answer: a message wired back to it answers the caller its request came
 from. The only way to answer; SSH Response is removed.
 
-**Session (SSH In)** — In Interactive mode, the conversation of one client that asked for a shell: from sign-in until
+**Session (SSH In)** — In Interactive mode, what passes between SSH In and one client that asked for a shell: from sign-in until
 it is closed (Ctrl-D or `exit`, the end of the input, the idle limit, the answer's Close when, Close sessions, the node
 stopping) or the client leaves. Each line entered is one message with the session's id; one line waits for its answer at a
 time. Its end is one message on done, with the reason. Not an MQTT broker session, not a Bridge session.

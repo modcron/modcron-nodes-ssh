@@ -77,7 +77,7 @@ SFTP In and SSH In make Modcron listen for SSH clients, such as a scanner that u
 
 For a chat from a terminal, such as talking to an Agent: set *Mode* to `interactive`. Commands keep working as in `commands` mode (the default; a node saved before 0.6 has no *Mode* and stays in `commands` mode, where a shell request is refused as before).
 
-- `ssh -p <port> user@host` (with or without a terminal) opens a session: the optional *Greeting*, then the *Prompt* (`> `). **Each line you type is one message**: payload `{line, session, first, user, keyFingerprint}`. `session` is an id that stays the same for the whole session, for flows that keep a conversation by it; `first` is true for the session's first line.
+- `ssh -p <port> user@host` (with or without a terminal) opens a session: the optional *Greeting*, then the *Prompt* (`> `). **Each line you type is one message**: payload `{line, session, first, user, keyFingerprint}`. `session` is an id that stays the same for the whole session, for flows that keep something for each session by it; `first` is true for the session's first line.
 - **The answer** comes through the reply connector with the same *Answer* settings as a command's, is printed whole (standard output, then standard error), then the prompt. The exit code is ignored in a session: a non-zero one prints standard error and the session stays open.
 - *Answer: close when* (a path, `payload.close` by default): when its value is true, the answer is printed and the session ends with the answer's exit code. So a flow can close on "bye", on an error, or when the Agent decides.
 - **One line at a time.** What is typed while a line waits for its answer is kept (up to 64 KB) and taken once the answer is printed. With a terminal more is left out, in words; without one, reading waits for the answer, so piped input of any length is taken whole. Without an answer by the *Deadline*: "No answer from the flow in time", then the prompt; the session stays open.
@@ -86,11 +86,11 @@ For a chat from a terminal, such as talking to an Agent: set *Mode* to `interact
 - *Idle limit* (15 minutes, 1 to 1440): a session with no input for that long is closed in words; never while a line waits for its answer.
 - **The output done** gives one message per finished line (as for a command) and one when a session ends: `{session, user, lines, reason}`, where `lines` is how many lines it sent and `reason` is `ended` (Ctrl-D, `exit`, or the end of the input), `left` (the client went away), `idle`, `flow` (*Answer: close when*), `closed` (the action below) or `stopped` (the node stopped). To tell them apart, a flow checks for `reason` (or `session`): only a session's end has it; a line's or a command's has `ended` and `status`.
 - **In Operate, right-click the node › Close sessions** (`close-sessions`) ends every open session, each with "This session was closed from Modcron."
-- **Memory:** each connection is also charged what a session holds (the line being typed and what is typed ahead, 64 KiB each, and its buffers: 160 KiB), so *Most sessions* bounds it; each line's text is counted in the server's working memory as it is made (without room: "busy, try again shortly: the server is short of working memory for this line now"); the defaults are proven at 128 MB with two nodes of 4 sessions each sending lines at the limit. The connection's own idle limit becomes the *Idle limit* plus the *Deadline* plus a minute, a back-up for the session's.
+- **Memory:** each connection is also charged what a session holds (the line being typed and what is typed ahead, 64 KB each, and its buffers: 160 KB), so *Most sessions* bounds it; each line's text is counted in the server's working memory as it is made (without room: "busy, try again shortly: the server is short of working memory for this line now"); the defaults are proven at 128 MB with two nodes of 4 sessions each sending lines at the limit. The connection's own idle limit becomes the *Idle limit* plus the *Deadline* plus a minute, a back-up for the session's.
 - **A client is cut off at connect, without words, when the server has no room for another connection** (a limit of the server, not of this node, and so for commands too); *Most sessions* at its default keeps that from happening.
 - The draft check warns when nothing is wired back to the reply connector: every line would get "No answer from the flow in time".
 
-**Example: chat with an Agent** (the LLM plugin's Agent node), keeping each conversation by `payload.session`:
+**Example: chat with an Agent** (the LLM plugin's Agent node), keeping what the Agent needs for each session by `payload.session`:
 
 ```
 SSH In (Mode: interactive)
@@ -100,7 +100,7 @@ SSH In (Mode: interactive)
   → SSH In's reply connector       (the answer is printed, then the prompt)
 SSH In's done
   → JS Function (Stores: chats)   if (message.payload.reason) store('chats').delete(message.payload.session); return null;
-Each session's conversation is deleted when it ends; forgetAfter catches any left behind (a server stop, say).
+What the Agent kept for a session is deleted when the session ends; forgetAfter catches any left behind (a server stop, say).
 To end a session from the flow (on "bye", say), set payload.close to true.
 ```
 
