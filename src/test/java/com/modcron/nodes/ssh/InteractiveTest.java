@@ -229,6 +229,39 @@ class InteractiveTest {
     assertThat(end.path("reason").asString()).isEqualTo("ended");
   }
 
+  @Test
+  void onDoneAFlowTellsASessionsEndFromEachLinesByReasonAndSession() throws Exception {
+    flow(Map.of());
+    try (Terminal t = terminal()) {
+      t.await("> ");
+      t.type("one\r");
+      t.await("you said: one\r\n> ");
+      t.type("two\r");
+      t.await("you said: two\r\n> ");
+      t.type("exit\r");
+      assertThat(t.exitCode()).isZero();
+    }
+    List<JsonNode> done = new ArrayList<>();
+    long end = System.nanoTime() + Duration.ofSeconds(15).toNanos();
+    while (System.nanoTime() < end && done.stream().noneMatch(p -> p.has("reason"))) {
+      Message m = TestFlow.Sink.of(key + "done").poll(100, TimeUnit.MILLISECONDS);
+      if (m != null) done.add(m.payload());
+    }
+    // what a flow's filter on payload.reason (or payload.session) keeps: the session's end alone
+    List<JsonNode> ends = done.stream().filter(p -> p.has("reason")).toList();
+    List<JsonNode> lines = done.stream().filter(p -> !p.has("reason")).toList();
+    assertThat(ends).singleElement().satisfies(p -> {
+      assertThat(p.has("session")).isTrue();
+      assertThat(p.has("ended")).isFalse();
+      assertThat(p.has("status")).isFalse();
+    });
+    assertThat(lines).hasSize(2).allSatisfy(p -> {
+      assertThat(p.has("ended")).isTrue();
+      assertThat(p.has("status")).isTrue();
+      assertThat(p.has("session")).isFalse();
+    });
+  }
+
   // ---- one line at a time
 
   @Test
