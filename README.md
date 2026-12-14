@@ -98,6 +98,9 @@ SSH In (Mode: interactive)
   → Agent                          Prompt: {{payload.line}}   Messages path: payload.messages   Result path: payload.agent
   → JS Function (Stores: chats)   const p = message.payload; store('chats').put(p.session, p.agent.messages, {forgetAfter: '1d'}); p.stdout = p.agent.answer + '\n'; return message;
   → SSH In's reply connector       (the answer is printed, then the prompt)
+SSH In's done
+  → JS Function (Stores: chats)   if (message.payload.reason) store('chats').delete(message.payload.session); return null;
+Each session's conversation is deleted when it ends; forgetAfter catches any left behind (a server stop, say).
 To end a session from the flow (on "bye", say), set payload.close to true.
 ```
 
