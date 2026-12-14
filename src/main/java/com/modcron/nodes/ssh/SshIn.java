@@ -42,7 +42,7 @@ import tools.jackson.databind.node.ObjectNode;
     id = "ssh-in",
     name = "SSH In",
     summary =
-        "Starts a flow for each SSH command, or for each line typed in an interactive session, and"
+        "Starts a flow for each SSH command, or for each line you type in an interactive session, and"
             + " sends the flow's answer back to the client.",
     description =
         "Listens for SSH clients on a socket and starts a flow for what they send; the client waits"
@@ -56,8 +56,8 @@ import tools.jackson.databind.node.ObjectNode;
             + " `{command, user, keyFingerprint, stdin}` as the payload. The answer gives the client"
             + " its standard output, standard error and exit code (see the Answer settings); without"
             + " an answer by the deadline the client gets exit code 124.\n"
-            + "- Interactive mode: `ssh -p <port> user@host` opens a session. Each line the person"
-            + " enters is one message, `{line, session, first, user, keyFingerprint}`, and its answer"
+            + "- Interactive mode: `ssh -p <port> user@host` opens a session. Each line you type"
+            + " is one message, `{line, session, first, user, keyFingerprint}`, and its answer"
             + " is printed whole, then the prompt. `session` stays the same for the whole session,"
             + " for flows that keep a conversation by it; `first` is true for its first line."
             + " Commands keep working as in Commands mode.\n"
@@ -161,7 +161,7 @@ public class SshIn implements TriggerNode<SshIn.Config> {
               defaultValue = "\"" + MODE_COMMANDS + "\"",
               help =
                   "commands: each ssh command starts a flow and waits for its answer. interactive:"
-                      + " ssh without a command opens a session, and each line typed starts a flow"
+                      + " ssh without a command opens a session, and each line you type starts a flow"
                       + " whose answer is printed before the next prompt; commands still work.")
           String mode,
       @Field(
