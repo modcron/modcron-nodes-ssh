@@ -189,7 +189,7 @@ public class SshIn implements TriggerNode<SshIn.Config> {
   /** Makes a new SSH host key for this node. */
   @ControlAction(
       value = "rotate-host-key",
-      level = ActionLevel.CONFIGURE,
+      level = ActionLevel.CREDENTIAL_UPKEEP,
       label = "Rotate host key",
       description =
           "Make a new SSH host key for this node, used from the next connection. Clients that"

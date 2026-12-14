@@ -11,8 +11,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * An action that makes, replaces or forgets a key (a client key of the node, the host key it
- * serves, or the server key it trusts) needs a key that may configure the namespace; showing a
- * public key stays at Operate.
+ * serves, or the server key it trusts) is credential upkeep: it needs what changing a credential at
+ * the server needs (a key that may configure the namespace; on a locked-down server a whole-server
+ * key). Showing a public key stays at Operate.
  */
 class ActionLevelsTest {
 
@@ -26,12 +27,12 @@ class ActionLevelsTest {
   }
 
   @Test
-  void theClientsKeyActionsAndForgettingTheServersHostKeyNeedConfigure() {
+  void theClientsKeyActionsAndForgettingTheServersHostKeyAreCredentialUpkeep() {
     for (Class<?> node : List.of(SshCommand.class, Sftp.class)) {
       for (String action : List.of("generate-key", "replace-key", "forget-host-key")) {
         assertThat(levelOf(node, action))
             .as("%s %s", node.getSimpleName(), action)
-            .isEqualTo(ActionLevel.CONFIGURE);
+            .isEqualTo(ActionLevel.CREDENTIAL_UPKEEP);
       }
     }
   }
@@ -41,7 +42,7 @@ class ActionLevelsTest {
     for (Class<?> node : List.of(SshIn.class, SftpIn.class)) {
       assertThat(levelOf(node, "rotate-host-key"))
           .as("%s rotate-host-key", node.getSimpleName())
-          .isEqualTo(ActionLevel.CONFIGURE);
+          .isEqualTo(ActionLevel.CREDENTIAL_UPKEEP);
     }
   }
 
