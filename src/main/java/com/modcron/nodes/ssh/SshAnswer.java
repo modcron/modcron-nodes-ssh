@@ -43,6 +43,15 @@ record SshAnswer(byte[] stdout, byte[] stderr, int exitCode, MemoryLease lease) 
   static final String EXIT_CODE_HELP = "The exit code the client's command ends with, 0 to 255.";
   static final String EXIT_CODE_PATH_HELP =
       "Optional. A path whose number is the exit code instead.";
+  static final String CLOSE_WHEN_HELP =
+      "Interactive mode: a path; when its value is true, the answer is printed and the session"
+          + " ends with the answer's exit code. Anything else keeps the session open.";
+
+  /** Whether the answer says to end the session: true at the Close when path (default payload.close). */
+  static boolean closes(Message in, String closeWhenPath) throws NodeError {
+    JsonNode v = read(in, closeWhenPath, "payload.close");
+    return v != null && v.isBoolean() && v.asBoolean();
+  }
 
   /** Reads the answer from a message, uncounted (for tests and small answers). */
   static SshAnswer from(

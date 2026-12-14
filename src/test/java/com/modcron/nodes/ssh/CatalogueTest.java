@@ -184,8 +184,13 @@ class CatalogueTest {
       assertThat(t.kind()).isEqualTo("trigger");
       {
         assertThat(t.category()).isEqualTo("triggers");
-        assertThat(t.controlActions()).extracting("name").containsExactly("rotate-host-key");
-        assertThat(t.controlActions()).extracting("label").containsExactly("Rotate host key");
+        if (t.id().equals("ssh-in")) {
+          assertThat(t.controlActions()).extracting("name").containsExactlyInAnyOrder("rotate-host-key", "close-sessions");
+          assertThat(t.controlActions()).extracting("label").containsExactlyInAnyOrder("Rotate host key", "Close sessions");
+        } else {
+          assertThat(t.controlActions()).extracting("name").containsExactly("rotate-host-key");
+          assertThat(t.controlActions()).extracting("label").containsExactly("Rotate host key");
+        }
         assertThat(t.description()).contains("Rotate host key").contains("A trigger has no error output");
         var password = t.fields().stream().filter(f -> f.name().equals("password")).findFirst().get();
         assertThat(password.kind()).isEqualTo("secret");

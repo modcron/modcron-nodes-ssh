@@ -41,16 +41,83 @@ import tools.jackson.databind.node.ObjectNode;
 @NodeType(
     id = "ssh-in",
     name = "SSH In",
+    summary =
+        "Starts a flow for each SSH command, or for each line typed in an interactive session, and"
+            + " sends the flow's answer back to the client.",
     description =
-        "Listens for SSH commands on a socket: ssh -p <port> user@host '<command>' starts a flow with"
-            + " {command, user, keyFingerprint, stdin} as the payload, and the client waits for the"
-            + " flow to answer it: a message sent to this node's reply connector (any node may"
-            + " connect to it) gives the client its standard output, standard error and exit code"
-            + " (see the Answer settings). Without an answer by the deadline the client gets exit"
-            + " code 124. The output done says how each command ended; its status is the exit code"
-            + " sent. Nothing runs on this server: the flow decides what a command means. A trigger"
-            + " has no error output."
-            + SftpIn.ACTIONS,
+        "Listens for SSH clients on a socket and starts a flow for what they send; the client waits"
+            + " for the flow's answer, a message wired back to this node's reply connector (any node"
+            + " may connect to it). Nothing runs on this server: the flow decides what a command or a"
+            + " line means.\n"
+            + "\n"
+            + "## What it does\n"
+            + "\n"
+            + "- Commands mode (the default): `ssh -p <port> user@host '<command>'` starts a flow with"
+            + " `{command, user, keyFingerprint, stdin}` as the payload. The answer gives the client"
+            + " its standard output, standard error and exit code (see the Answer settings); without"
+            + " an answer by the deadline the client gets exit code 124.\n"
+            + "- Interactive mode: `ssh -p <port> user@host` opens a session. Each line the person"
+            + " enters is one message, `{line, session, first, user, keyFingerprint}`, and its answer"
+            + " is printed whole, then the prompt. `session` stays the same for the whole session,"
+            + " for flows that keep a conversation by it; `first` is true for its first line."
+            + " Commands keep working as in Commands mode.\n"
+            + "\n"
+            + "## Output\n"
+            + "\n"
+            + "- `out`: one message per command, or per line in a session.\n"
+            + "- `done`: one message per finished command or line, its status the exit code sent. In"
+            + " Interactive mode also one message when a session ends: `{session, user, lines,"
+            + " reason}`, reason `ended` (Ctrl-D, `exit`, or the end of the input), `left` (the"
+            + " client went away), `idle`, `flow` (the answer's Close when), `closed` (the action"
+            + " Close sessions) or `stopped` (the node stopped).\n"
+            + "\n"
+            + "A trigger has no error output.\n"
+            + "\n"
+            + "## Sessions\n"
+            + "\n"
+            + "- One line at a time: what is typed while a line waits for its answer is kept, up to"
+            + " 64 KB, and taken once the answer is printed. With a terminal more is left out, in"
+            + " words; without one, reading waits for the answer, so piped input of any length is"
+            + " taken whole.\n"
+            + "- With a terminal the node handles the line itself: echo, backspace, Ctrl-C (drops the"
+            + " line being typed, or stops waiting for the answer and shows the prompt), and Ctrl-D or"
+            + " `exit` on an empty line to close. Without one (`echo hi | ssh -p <port> user@host`):"
+            + " plain lines from standard input, answers to standard output, no greeting or prompt.\n"
+            + "- The exit code is ignored in a session: a non-zero one prints standard error and the"
+            + " session stays open. When the answer's Close when path is true, the answer is printed"
+            + " and the session ends with its exit code.\n"
+            + "- No answer by the deadline prints \"No answer from the flow in time\" and the prompt;"
+            + " the session stays open.\n"
+            + "\n"
+            + "## Example: chat with an Agent\n"
+            + "\n"
+            + "- SSH In, Mode Interactive, → JS Function (Stores: `chats`):"
+            + " `message.payload.messages = store('chats').get(message.payload.session) || [];"
+            + " return message;`\n"
+            + "- → Agent: Prompt `{{payload.line}}`, Messages path `payload.messages`, Result path"
+            + " `payload.agent`.\n"
+            + "- → JS Function (Stores: `chats`): `const p = message.payload;"
+            + " store('chats').put(p.session, p.agent.messages, {forgetAfter: '1d'});"
+            + " p.stdout = p.agent.answer + '\\n'; return message;`\n"
+            + "- → this node's reply connector: the answer is printed, then the prompt.\n"
+            + "- Each session keeps its own conversation, by `payload.session`; the store forgets it a"
+            + " day after its last line.\n"
+            + "- To end a session from the flow (on \"bye\", say), set `payload.close` to true.\n"
+            + "\n"
+            + "## Limits\n"
+            + "\n"
+            + "- A line is at most 64 KB; a longer one is not sent and the person is told so.\n"
+            + "- Each session is charged its buffers with its connection: Most sessions bounds the"
+            + " memory, and a refusal is in words, never an exit.\n"
+            + "- 30 s to sign in. In Commands mode a connection closes after 5 minutes without traffic; a"
+            + " session closes after its Idle limit without input, never while a line waits.\n"
+            + "\n"
+            + "## Good to know\n"
+            + "\n"
+            + "- No port forwarding, agent forwarding or X11, and nothing runs on this server.\n"
+            + "- Its actions (in Operate, right-click the node): Rotate host key, a new SSH host key for"
+            + " this node (clients that remembered the old one refuse the new one until they forget"
+            + " it); Close sessions, which ends every open session with a line of words.",
     category = "triggers",
     icon = "terminal",
     takesOutsideInput = true,
@@ -86,6 +153,36 @@ public class SshIn implements TriggerNode<SshIn.Config> {
               showWhen = "alsoPassword=true",
               help = Listening.PASSWORD_HELP)
           String password,
+      @Field(
+              label = "Mode",
+              kind = FieldKind.SELECT,
+              options = {MODE_COMMANDS, MODE_INTERACTIVE},
+              defaultValue = "\"" + MODE_COMMANDS + "\"",
+              help =
+                  "commands: each ssh command starts a flow and waits for its answer. interactive:"
+                      + " ssh without a command opens a session, and each line typed starts a flow"
+                      + " whose answer is printed before the next prompt; commands still work.")
+          String mode,
+      @Field(
+              label = "Greeting",
+              kind = FieldKind.MULTILINE,
+              showWhen = "mode=" + MODE_INTERACTIVE,
+              help = "Optional. Shown when a session opens with a terminal, before the first prompt.")
+          String greeting,
+      @Field(
+              label = "Prompt",
+              defaultValue = "\"> \"",
+              showWhen = "mode=" + MODE_INTERACTIVE,
+              help = "Shown before each line with a terminal, at most 200 characters.")
+          String prompt,
+      @Field(
+              label = "Idle limit (minutes)",
+              defaultValue = "15",
+              showWhen = "mode=" + MODE_INTERACTIVE,
+              help =
+                  "A session with no input for this long is closed, 1 to 1440 minutes; never while a"
+                      + " line waits for its answer.")
+          Integer idleMinutes,
       @Field(label = "Most sessions", defaultValue = "4", help = Listening.SESSIONS_HELP) Integer mostSessions,
       @Field(
               label = "Largest input (KiB)",
@@ -125,7 +222,38 @@ public class SshIn implements TriggerNode<SshIn.Config> {
               label = "Answer: exit code path",
               kind = FieldKind.PATH,
               help = SshAnswer.EXIT_CODE_PATH_HELP)
-          String exitCodePath) {
+          String exitCodePath,
+      @Field(
+              label = "Answer: close when",
+              kind = FieldKind.PATH,
+              defaultValue = "\"payload.close\"",
+              showWhen = "mode=" + MODE_INTERACTIVE,
+              help = SshAnswer.CLOSE_WHEN_HELP)
+          String closeWhen) {
+
+    /** As saved before Interactive mode: Commands mode, the Answer settings as given. */
+    public Config(
+        String socket,
+        String allowedKeys,
+        Boolean alsoPassword,
+        String user,
+        String password,
+        Integer mostSessions,
+        Integer largestInputKib,
+        Integer deadlineSeconds,
+        String stdout,
+        String stderr,
+        Integer exitCode,
+        String exitCodePath) {
+      this(
+          socket, allowedKeys, alsoPassword, user, password, null, null, null, null, mostSessions,
+          largestInputKib, deadlineSeconds, stdout, stderr, exitCode, exitCodePath, null);
+    }
+
+    /** Whether clients may open a session. */
+    boolean interactive() {
+      return MODE_INTERACTIVE.equals(mode);
+    }
 
     /** Answered by the payload's stdout, stderr and exit code 0, as the settings' defaults. */
     public Config(
@@ -141,6 +269,17 @@ public class SshIn implements TriggerNode<SshIn.Config> {
           socket, allowedKeys, alsoPassword, user, password, mostSessions, largestInputKib,
           deadlineSeconds, null, null, null, null);
     }
+  }
+
+  static final String MODE_COMMANDS = "commands";
+  static final String MODE_INTERACTIVE = "interactive";
+  static final String DEFAULT_PROMPT = "> ";
+  static final int MOST_PROMPT_CHARS = 200;
+  static final int MOST_GREETING_CHARS = 4000;
+  static final int MOST_IDLE_MINUTES = 1440;
+
+  static int idleMinutes(Config c) {
+    return c.idleMinutes() == null ? 15 : c.idleMinutes();
   }
 
   static final String TIMED_OUT = "No answer from the flow in time\n";
@@ -162,28 +301,97 @@ public class SshIn implements TriggerNode<SshIn.Config> {
   private volatile SshListener listener;
   private volatile TriggerHost<Config> hostForActions;
 
+  /** The sessions open now on this node (Interactive mode). */
+  private final java.util.Set<Conversation> sessions = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
   @Override
   public void start(TriggerHost<Config> host) throws Exception {
     hostForActions = host;
     if (host.simulating()) return; // a test run opens no listener
     Config c = host.config();
+    boolean interactive = c.interactive();
     var options =
-        Listening.options(host, c.socket(), c.allowedKeys(), c.alsoPassword(), c.user(), c.password(), c.mostSessions(), 0);
+        Listening.options(
+            host, c.socket(), c.allowedKeys(), c.alsoPassword(), c.user(), c.password(), c.mostSessions(), 0,
+            interactive ? Conversation.HELD_BYTES : 0);
     long limit = (long) (c.largestInputKib() == null ? 1024 : c.largestInputKib()) << 10;
     Duration deadline = Duration.ofSeconds(c.deadlineSeconds() == null ? 60 : c.deadlineSeconds());
+    Conversation.Node node = interactive ? conversations(host, c, deadline) : null;
     listener =
         Listening.start(
-            host, options, server ->
-                server.setCommandFactory(
-                    (channel, command) -> new In(host, command, limit, deadline, c)));
-    host.log().info("Listening for SSH commands on " + c.socket() + ".");
+            host, options, server -> {
+              server.setCommandFactory((channel, command) -> new In(host, command, limit, deadline, c));
+              if (interactive) {
+                server.setShellFactory(channel -> new Conversation(node));
+                server.setChannelFactories(TerminalChannel.factories(server.getChannelFactories()));
+                // the connection's own idle limit only backs up the session's, which waits for answers
+                org.apache.sshd.core.CoreModuleProperties.IDLE_TIMEOUT.set(
+                    server,
+                    Conversation.idleUnit.multipliedBy(idleMinutes(c)).plus(deadline).plus(Duration.ofMinutes(1)));
+              }
+            });
+    host.log()
+        .info(
+            (interactive ? "Listening for SSH sessions and commands on " : "Listening for SSH commands on ")
+                + c.socket()
+                + ".");
+  }
+
+  private Conversation.Node conversations(TriggerHost<Config> host, Config c, Duration deadline) {
+    return new Conversation.Node() {
+      @Override
+      public TriggerHost<Config> host() {
+        return host;
+      }
+
+      @Override
+      public Config config() {
+        return c;
+      }
+
+      @Override
+      public Duration deadline() {
+        return deadline;
+      }
+
+      @Override
+      public void opened(Conversation s) {
+        sessions.add(s);
+      }
+
+      @Override
+      public void closed(Conversation s) {
+        sessions.remove(s);
+      }
+    };
+  }
+
+  /** How many sessions are open on this node now. */
+  int sessionsOpen() {
+    return sessions.size();
   }
 
   @Override
   public void stop(TriggerHost<Config> host) {
+    for (Conversation s : sessions) s.stop();
     SshListener l = listener;
     listener = null;
     if (l != null) l.close();
+  }
+
+  /** Ends every open session, each with a line of words. */
+  @ControlAction(
+      value = "close-sessions",
+      level = ActionLevel.OPERATE,
+      label = "Close sessions",
+      description =
+          "End every open interactive session now; each client is told in a line of words. Commands"
+              + " waiting for their answer are not affected.")
+  public void closeSessions() {
+    int n = sessions.size();
+    for (Conversation s : sessions) s.closeFromModcron();
+    TriggerHost<Config> h = hostForActions;
+    if (h != null) h.log().info("Closed " + n + (n == 1 ? " session." : " sessions."));
   }
 
   /** Makes a new SSH host key for this node. */
@@ -219,17 +427,42 @@ public class SshIn implements TriggerNode<SshIn.Config> {
     }
     SshNodes.checkSeconds("deadlineSeconds", c.deadlineSeconds(), 3600, problems);
     SshAnswer.check(c.stdout(), c.stderr(), c.exitCode(), c.exitCodePath(), problems);
+    checkInteractive(c, problems);
     if (draft != null
         && !draft.replyConnected()
         && draft.downstreamHas(Fact.answersCaller()) == DraftView.Reach.NO) {
+      int seconds = c.deadlineSeconds() == null ? 60 : c.deadlineSeconds();
       problems.add(
           Problem.warning(
               null,
-              "Nobody answers: clients get exit code 124 after "
-                  + (c.deadlineSeconds() == null ? 60 : c.deadlineSeconds())
-                  + " s. Wire the answer back to this node's reply connector."));
+              c.interactive()
+                  ? "Nobody answers: every line typed in a session gets \"No answer from the flow in"
+                      + " time\" after "
+                      + seconds
+                      + " s. Wire the answer back to this node's reply connector."
+                  : "Nobody answers: clients get exit code 124 after "
+                      + seconds
+                      + " s. Wire the answer back to this node's reply connector."));
     }
     return problems;
+  }
+
+  /** The draft check of Mode and the Interactive settings. */
+  private static void checkInteractive(Config c, List<Problem> problems) {
+    if (c.mode() != null && !c.mode().isBlank() && !MODE_COMMANDS.equals(c.mode()) && !c.interactive()) {
+      problems.add(Problem.error("mode", "Mode is commands or interactive."));
+    }
+    if (!c.interactive()) return;
+    if (c.prompt() != null && c.prompt().length() > MOST_PROMPT_CHARS) {
+      problems.add(Problem.error("prompt", "The prompt is at most " + MOST_PROMPT_CHARS + " characters."));
+    }
+    if (c.greeting() != null && c.greeting().length() > MOST_GREETING_CHARS) {
+      problems.add(Problem.error("greeting", "The greeting is at most " + MOST_GREETING_CHARS + " characters."));
+    }
+    if (c.idleMinutes() != null && (c.idleMinutes() < 1 || c.idleMinutes() > MOST_IDLE_MINUTES)) {
+      problems.add(Problem.error("idleMinutes", "Idle limit is 1 to " + MOST_IDLE_MINUTES + " minutes."));
+    }
+    if (c.closeWhen() != null && !c.closeWhen().isBlank()) Paths.checkPath("closeWhen", c.closeWhen(), problems);
   }
 
   @Override
@@ -525,6 +758,52 @@ public class SshIn implements TriggerNode<SshIn.Config> {
 
     private Answered hand(SshAnswer a) {
       return waiting.answer(a) ? new Answered(a.exitCode(), a.size()) : Answered.earlier();
+    }
+  }
+
+  /**
+   * MINA's session channel, noting whether the client asked for a terminal (a pty): then the
+   * session does the line handling itself.
+   */
+  static final class TerminalChannel extends org.apache.sshd.server.channel.ChannelSession {
+    private volatile boolean terminal;
+
+    boolean terminal() {
+      return terminal;
+    }
+
+    @Override
+    protected org.apache.sshd.common.channel.RequestHandler.Result handlePtyReqParsed(
+        String term,
+        int columns,
+        int rows,
+        int width,
+        int height,
+        java.util.Map<org.apache.sshd.common.channel.PtyMode, Integer> modes)
+        throws IOException {
+      terminal = true;
+      return super.handlePtyReqParsed(term, columns, rows, width, height, modes);
+    }
+
+    /** These channel factories, with MINA's session channel replaced by this one. */
+    static List<org.apache.sshd.common.channel.ChannelFactory> factories(
+        List<? extends org.apache.sshd.common.channel.ChannelFactory> before) {
+      List<org.apache.sshd.common.channel.ChannelFactory> after = new ArrayList<>();
+      for (var f : before) {
+        if (!"session".equals(f.getName())) {
+          after.add(f);
+          continue;
+        }
+        after.add(
+            new org.apache.sshd.server.channel.ChannelSessionFactory() {
+              @Override
+              public org.apache.sshd.common.channel.Channel createChannel(
+                  org.apache.sshd.common.session.Session session) {
+                return new TerminalChannel();
+              }
+            });
+      }
+      return after;
     }
   }
 

@@ -90,7 +90,19 @@ final class SshListener implements AutoCloseable {
       boolean allowPassword,
       String password,
       int mostSessions,
-      int threadsPerSession) {
+      int threadsPerSession,
+      int heldBytesPerSession) {
+    Options(
+        String socket,
+        AllowedKeys keys,
+        String user,
+        boolean allowPassword,
+        String password,
+        int mostSessions,
+        int threadsPerSession) {
+      this(socket, keys, user, allowPassword, password, mostSessions, threadsPerSession, 0);
+    }
+
     @Override
     public String toString() {
       return "Options[socket=" + socket + ", keys=" + keys.size() + ", user=" + user + "]"; // no password
@@ -213,7 +225,8 @@ final class SshListener implements AutoCloseable {
           host.sockets()
               .accept(
                   options.socket(),
-                  new com.modcron.node.SocketOptions(SESSION_BUFFER_BYTES, null, options.mostSessions()),
+                  new com.modcron.node.SocketOptions(
+                      SESSION_BUFFER_BYTES + options.heldBytesPerSession(), null, options.mostSessions()),
                   connection -> l.serve(connection.channel()));
     } catch (NodeError | RuntimeException e) {
       l.close();

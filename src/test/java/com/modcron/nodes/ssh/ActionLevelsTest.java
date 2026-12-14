@@ -54,12 +54,17 @@ class ActionLevelsTest {
   }
 
   @Test
+  void closingSessionsIsOperate() {
+    assertThat(levelOf(SshIn.class, "close-sessions")).isEqualTo(ActionLevel.OPERATE);
+  }
+
+  @Test
   void everyActionOfTheModuleIsListedHere() {
     // a new action must be given a level on purpose: add it to one of the lists above
     int declared = 0;
     for (Class<?> node : List.of(SshCommand.class, Sftp.class, SshIn.class, SftpIn.class)) {
       declared += (int) Arrays.stream(node.getDeclaredMethods()).filter(m -> m.isAnnotationPresent(ControlAction.class)).count();
     }
-    assertThat(declared).isEqualTo(10); // 2 x (generate, replace, forget, show) + 2 x rotate
+    assertThat(declared).isEqualTo(11); // 2 x (generate, replace, forget, show) + 2 x rotate + close sessions
   }
 }

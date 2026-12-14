@@ -96,6 +96,24 @@ final class Listening {
       Integer mostSessions,
       int threadsPerSession)
       throws NodeError {
+    return options(host, socket, allowedKeys, alsoPassword, user, password, mostSessions, threadsPerSession, 0);
+  }
+
+  /**
+   * The options the listener runs with, each connection also charged {@code heldBytesPerSession}:
+   * what a session holds beyond the SSH connection's own buffers.
+   */
+  static SshListener.Options options(
+      TriggerHost<?> host,
+      String socket,
+      String allowedKeys,
+      Boolean alsoPassword,
+      String user,
+      String password,
+      Integer mostSessions,
+      int threadsPerSession,
+      int heldBytesPerSession)
+      throws NodeError {
     boolean pw = Boolean.TRUE.equals(alsoPassword);
     String value = null;
     if (pw) {
@@ -111,7 +129,8 @@ final class Listening {
         pw,
         value,
         sessions(mostSessions),
-        threadsPerSession);
+        threadsPerSession,
+        heldBytesPerSession);
   }
 
   /** Starts the listener with Modcron's host key, saying its fingerprint in the node log. */

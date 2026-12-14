@@ -17,7 +17,7 @@ Both are in the palette category `ssh` (labelled "SSH").
 | SSH Command | `ssh-command` | Runs a command and puts `{exitCode, stdout, stderr, stdoutCut, stderrCut, durationMs}` at *Result path* (`payload` by default) |
 | SFTP | `sftp` | One *Operation* per message: `read`, `write`, `list`, `delete`, `rename`, `mkdir` |
 | SFTP In | `sftp-in` | Trigger (0.2): listens for SFTP uploads; each file a client writes and closes starts a flow, the file attached |
-| SSH In | `ssh-in` | Trigger (0.2): listens for SSH commands; `ssh -p <port> user@host '<command>'` starts a flow, and the message wired back to its reply connector (0.3) answers it: standard output, standard error, exit code |
+| SSH In | `ssh-in` | Trigger (0.2): listens for SSH commands; `ssh -p <port> user@host '<command>'` starts a flow, and the message wired back to its reply connector (0.3) answers it: standard output, standard error, exit code. In Interactive mode (0.6) `ssh -p <port> user@host` opens a session: each line typed starts a flow, and its answer is printed before the next prompt |
 
 Failures go to the node's error output, in words. A test run (simulate) connects to nothing: it says what would run or move (the server, the command, the path, the mode and the size), so both node types are safe to simulate.
 
@@ -53,7 +53,7 @@ SFTP In and SSH In make Modcron listen for SSH clients, such as a scanner that u
 - **Sign-in**: *Allowed public keys*, one per line as in an `authorized_keys` file. *Also allow a password* (off by default) adds one *User name* and *Password* (the name of a secret), for devices that cannot use a key (cameras, scanners and printers often cannot). An optional *User name* must match when set. After a wrong password, the client's address must wait before it may try again: 1 s, doubling with each wrong one in a row up to 30 s; a sign-in that works starts it again (keys have no wait: they cannot be guessed, and clients offer several in turn). Refused sign-ins are written to the node log, at most a line every 10 s per address with a count: the address and the user name, or the key's fingerprint, never a password.
 - **Limits**: *Most sessions* (4 by default, at most 64) clients at once: the server turns one more away and counts it; 30 s to sign in; a session idle for 5 minutes is closed. The server charges each connection 192 KiB of its connections share: a session's own buffers (measured about 80 KiB) and a 64 KiB channel window, the most a client may send ahead before the node takes it. The node declares its SSH server and its sessions' threads (one per SFTP session).
 - **What clients send is counted before it is held**: an upload or a command's input is held in the server's working memory in steps of 64 KiB, each reserved before it is held, and the one copy made for the message too. When the server has no room the client is refused in words and the server goes on; clients sending at once take turns (the one holding most waits up to 20 s, the others are refused at once and give their room back). While a large upload waits its turn, the server's working-memory refusal count rises (about one per second of waiting, as the upload asks again): that is the wait, not a fault.
-- **Nothing else is offered**: no shell, no port forwarding, no agent, no X11. SFTP In offers SFTP only; SSH In runs commands (`exec`) only, and nothing runs on the server: the flow decides what a command means.
+- **Nothing else is offered**: no port forwarding, no agent, no X11. SFTP In offers SFTP only; SSH In takes commands (`exec`), and in Interactive mode also sessions (a shell request), and nothing runs on the server: the flow decides what a command or a line means.
 - **A test run** (simulate) opens no listener.
 
 ### SFTP In
@@ -72,6 +72,33 @@ SFTP In and SSH In make Modcron listen for SSH clients, such as a scanner that u
 - *Deadline* on SSH In (60 s): without an answer by then, the client gets exit code 124 and "No answer from the flow in time". Nothing wired back to the reply connector means every client gets that; the draft check warns.
 - The engine holds each waiting client (not the node): a client that leaves is let go at once, and an answer that comes after it left, or after the deadline, writes nothing. The output **done** gives one message per finished command; its status is the exit code sent.
 - When the flow cannot take the command: exit code 75, "busy, try again". When the server has no working memory for the input: exit code 75, "busy, try again shortly: the server is short of working memory for this input now". The answer's bytes are counted in the server's working memory before they are made, and held until the client has them; without room: exit code 75, "busy, try again shortly: the server is short of working memory for this answer now", and the message leaves by the error output. When the flow can no longer answer (the node was removed, the server is stopping): exit code 75, "The flow can no longer answer this command. Try again in a moment."
+
+### SSH In: Interactive mode (0.6)
+
+For a chat from a terminal, such as talking to an Agent: set *Mode* to `interactive`. Commands keep working as in `commands` mode (the default; a node saved before 0.6 has no *Mode* and stays in `commands` mode, where a shell request is refused as before).
+
+- `ssh -p <port> user@host` (with or without a terminal) opens a session: the optional *Greeting*, then the *Prompt* (`> `). **Each line the person enters is one message**: payload `{line, session, first, user, keyFingerprint}`. `session` is an id that stays the same for the whole session, for flows that keep a conversation by it; `first` is true for the session's first line.
+- **The answer** comes through the reply connector with the same *Answer* settings as a command's, is printed whole (standard output, then standard error), then the prompt. The exit code is ignored in a session: a non-zero one prints standard error and the session stays open.
+- *Answer: close when* (a path, `payload.close` by default): when its value is true, the answer is printed and the session ends with the answer's exit code. So a flow can close on "bye", on an error, or when the Agent decides.
+- **One line at a time.** What is typed while a line waits for its answer is kept (up to 64 KB) and taken once the answer is printed. With a terminal more is left out, in words; without one, reading waits for the answer, so piped input of any length is taken whole. Without an answer by the *Deadline*: "No answer from the flow in time", then the prompt; the session stays open.
+- **With a terminal** the node does the line handling: echo, backspace, Ctrl-C (drops the line being typed, or stops waiting for the current answer and shows the prompt; that answer is not printed when it comes), and Ctrl-D or `exit` on an empty line to close. Arrow keys and other escape sequences are left out. **Without a terminal** (`echo hi | ssh -p 2222 you@modcron`): plain lines from standard input, answers to standard output, no greeting or prompt; the end of the input ends the session once the last line is answered.
+- **A line is at most 64 KB**: a longer one is not sent, and the person is told "That line is too long: 64 KB at most. It was not sent."
+- *Idle limit* (15 minutes, 1 to 1440): a session with no input for that long is closed in words; never while a line waits for its answer.
+- **The output done** gives one message per finished line (as for a command) and one when a session ends: `{session, user, lines, reason}`, where `lines` is how many lines it sent and `reason` is `ended` (Ctrl-D, `exit`, or the end of the input), `left` (the client went away), `idle`, `flow` (*Answer: close when*), `closed` (the action below) or `stopped` (the node stopped).
+- **In Operate, right-click the node › Close sessions** (`close-sessions`) ends every open session, each with "This session was closed from Modcron."
+- **Memory:** each connection is also charged what a session holds (the line being typed and what is typed ahead, 64 KiB each, and its buffers: 160 KiB), so *Most sessions* bounds it; each line's text is counted in the server's working memory as it is made (without room: "busy, try again shortly: the server is short of working memory for this line now"); the defaults are proven at 128 MB with two nodes of 4 sessions each sending lines at the limit. The connection's own idle limit becomes the *Idle limit* plus the *Deadline* plus a minute, a back-up for the session's.
+- The draft check warns when nothing is wired back to the reply connector: every line would get "No answer from the flow in time".
+
+**Example: chat with an Agent** (the LLM plugin's Agent node), keeping each conversation by `payload.session`:
+
+```
+SSH In (Mode: interactive)
+  → JS Function (Stores: chats)   message.payload.messages = store('chats').get(message.payload.session) || []; return message;
+  → Agent                          Prompt: {{payload.line}}   Messages path: payload.messages   Result path: payload.agent
+  → JS Function (Stores: chats)   const p = message.payload; store('chats').put(p.session, p.agent.messages, {forgetAfter: '1d'}); p.stdout = p.agent.answer + '\n'; return message;
+  → SSH In's reply connector       (the answer is printed, then the prompt)
+To end a session from the flow (on "bye", say), set payload.close to true.
+```
 
 ### Moving from 0.2 to 0.3
 
@@ -146,7 +173,8 @@ Everything runs against an in-process Apache MINA SSHD server on 127.0.0.1 (`Tes
 - connection sharing between nodes and node types, a drop and reconnect, an unreachable server and its alarm, and the server's connections share refusing then giving room;
 - SSH In answered by its reply connector (output, error and exit code; an answer that cannot be made), the deadline's exit code 124, a flow that cannot take the command, a node saved by 0.2, a client that leaves mid-command, input cut short by a dropped connection, input over the limit, and an answer counted in working memory before it is made (exactly, and refused in words without room);
 - simulate (nothing connects) and the draft check's warnings and refusals;
-- the small heap: two SSH Commands with 1 MiB of output each, and two SFTP reads of 16 MiB each, in a JVM of 128 MB that exits on running out of memory; each answer is a result or a refusal in words; and two SSH In commands at once, each with 1 MiB of input answered by the reply connector with 1 MiB of output, in a JVM with the image's heap and collector for 128 MB;
+- SSH In in Interactive mode, with MINA's client at the keyboard: three turns of one session, typing while a line waits, Ctrl-C on a typed line and while waiting, Ctrl-D and `exit`, the idle limit (and none while a line waits), a non-zero exit code, the deadline, a line over 64 KB and typing ahead past 64 KB, *Answer: close when*, Close sessions, a client that leaves, lines piped without a terminal, a command in Interactive mode, the draft warning, and a node saved without *Mode*; the line handling itself (echo, backspace across multi-byte characters, escape sequences, the limit);
+- the small heap: two SSH Commands with 1 MiB of output each, and two SFTP reads of 16 MiB each, in a JVM of 128 MB that exits on running out of memory; each answer is a result or a refusal in words; and two SSH In commands at once, each with 1 MiB of input answered by the reply connector with 1 MiB of output, in a JVM with the image's heap and collector for 128 MB; and two SSH In nodes in Interactive mode with 4 sessions each, each sending lines at the 64 KB limit, in the same JVM;
 - plugin unload: the plugin's class loader is collected after its SSH connections are stopped;
 - the memory and threads an SSH connection holds, against what it declares.
 
