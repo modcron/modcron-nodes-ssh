@@ -31,8 +31,8 @@ import tools.jackson.databind.node.ObjectNode;
  * terminal more is left out in words, without one reading waits) and taken once the answer is
  * printed. The session ends when the person leaves (Ctrl-D or {@code exit}
  * on an empty line, or the end of the input without a terminal), at the idle limit, when the
- * answer says so (Close when), by the node action Close sessions, or when the node stops; then one
- * message on the output {@code done}: {@code {session, user, lines, reason}}.
+ * answer says so (Close when), or by the node action Close sessions; then one message on the
+ * output {@code done}: {@code {session, user, lines, reason}}.
  *
  * <p>Everything a session holds is bounded and charged with its connection ({@link #HELD_BYTES}):
  * the line being typed, what is typed ahead, and the buffers to read and write; a line's text is
@@ -65,7 +65,6 @@ final class ShellSession implements Command {
       "busy, try again shortly: the server is short of working memory for this line now\n";
   static final String NOT_STARTED = "this line could not start a flow\n";
   static final String CLOSED_BY_ACTION = "This session was closed from Modcron.\n";
-  static final String STOPPED = "This session ended: the node stopped.\n";
 
   static String idleWords(int minutes) {
     return "Closed after " + minutes + (minutes == 1 ? " minute" : " minutes") + " without input.\n";
@@ -438,10 +437,12 @@ final class ShellSession implements Command {
     endWith(CLOSED_BY_ACTION, Reason.CLOSED);
   }
 
-  /** The node stops: ends it with a line of words. */
+  /**
+   * The node stops. The server closes the node's connections before it stops the node, so nothing
+   * more reaches the client: the session ends as the connection drops, and the node log says so.
+   */
   void stop() {
     stopping = true;
-    endWith(STOPPED, Reason.STOPPED);
   }
 
   private void endWith(String words, Reason reason) {

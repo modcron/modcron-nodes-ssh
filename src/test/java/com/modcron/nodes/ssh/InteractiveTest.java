@@ -53,6 +53,8 @@ class InteractiveTest {
   String key;
   com.modcron.engine.configuration.DeployResult deployed;
   Duration idleUnit;
+  long workBytes;
+  com.modcron.engine.Connections share;
 
   /**
    * Answers each line (or command): "you said: <line>"; "fail" with standard error and exit code 3;
@@ -119,14 +121,16 @@ class InteractiveTest {
   /** in → chat, chat's message wired back to in's reply connector (or not), done to a sink. */
   void flow(Map<String, Object> settings, boolean answered) throws Exception {
     logs = new InMemoryLogRepository(100, 100, 10_000, 100);
-    engine =
+    var b =
         Engine.builder()
             .classPathNodeTypes(false)
             .nodeTypes(SshIn.class, Chat.class, TestFlow.Sink.class)
             .ownSecrets(new com.modcron.engine.spi.OwnSecretsStore.InMemory())
             .socketsAnyPort(true, "127.0.0.1", Map.of())
-            .logRepository(logs)
-            .build();
+            .logRepository(logs);
+    if (workBytes > 0) b.workBytes(workBytes, Long.MAX_VALUE / 4);
+    if (share != null) b.connections(share);
+    engine = b.build();
     engine.start();
     Map<String, Object> in = new HashMap<>();
     in.put("socket", port + "/tcp");
@@ -552,5 +556,89 @@ class InteractiveTest {
     }
     assertThat(logs.lines(com.modcron.engine.LogQuery.all(1000)).stream().map(l -> l.text()))
         .anySatisfy(l -> assertThat(l).contains("Listening for SSH commands on"));
+  }
+
+  // ---- what a session is charged, and the node stopping
+
+  /** The connections share's use after this many signed-in clients, measured once settled. */
+  long usedWith(int clients) throws Exception {
+    List<ClientSession> open = new ArrayList<>();
+    try {
+      for (int i = 0; i < clients; i++) open.add(client.signIn(port, "builder", TestKeys.pair("ed25519"), null));
+      Thread.sleep(200);
+      return share.used();
+    } finally {
+      for (ClientSession s : open) s.close(true);
+      long end = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+      while (share.openCount() > 1 && System.nanoTime() < end) Thread.sleep(20);
+    }
+  }
+
+  @Test
+  void eachConnectionInInteractiveModeIsChargedWhatASessionHoldsAndNoneInCommandsMode() throws Exception {
+    share = new com.modcron.engine.Connections(16L << 20, 256);
+    flow(Map.of());
+    long interactiveEach = usedWith(2) - usedWith(1);
+    engine.shutdown(Duration.ofSeconds(5));
+
+    share = new com.modcron.engine.Connections(16L << 20, 256);
+    port = TestClient.freePort();
+    flow(Map.of("mode", "commands"));
+    long commandsEach = usedWith(2) - usedWith(1);
+
+    assertThat(commandsEach).as("a connection in Commands mode").isPositive();
+    assertThat(interactiveEach - commandsEach)
+        .as("what a session holds, charged with each connection in Interactive mode")
+        .isEqualTo(ShellSession.HELD_BYTES)
+        // at least the line being typed and what is typed ahead, whatever the constant says
+        .isGreaterThanOrEqualTo(LineEditor.MOST_BYTES + ShellSession.MOST_AHEAD);
+  }
+
+  @Test
+  void limitTestALineWithNoRoomInWorkingMemoryIsRefusedInWordsAndTheSessionStaysOpen() throws Exception {
+    // working memory one byte short of what a line at the limit is counted at; shorter lines fit
+    long line = com.modcron.node.MemoryEstimate.text(LineEditor.MOST_BYTES)
+        + com.modcron.node.MemoryEstimate.bytes(2L * LineEditor.MOST_BYTES);
+    workBytes = line - 1;
+    flow(Map.of());
+    try (Terminal t = terminal()) {
+      t.await("> ");
+      t.type("x".repeat(LineEditor.MOST_BYTES) + "\r");
+      t.await("busy, try again shortly: the server is short of working memory for this line now\r\n> ");
+      t.type("ok\r");
+      t.await("you said: ok\r\n> ");
+      assertThat(t.open()).isTrue();
+    }
+    assertThat(linesSeen()).containsExactly("ok");
+  }
+
+  @Test
+  void stoppingTheNodeCutsItsSessionsOffAndTheNodeLogSaysEachEnded() throws Exception {
+    flow(Map.of());
+    try (Terminal a = terminal();
+        Terminal b = terminal()) {
+      a.await("> ");
+      b.await("> ");
+      a.type("one\r");
+      a.await("you said: one\r\n> ");
+      // the server closes the node's connections, then stops the node
+      engine.operate().perform("test", "in", "disable", null, true);
+      a.exitCode();
+      b.exitCode();
+      assertThat(a.open()).isFalse();
+      assertThat(b.open()).isFalse();
+    }
+    long end = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+    List<String> ended = List.of();
+    while (System.nanoTime() < end) {
+      ended =
+          logs.lines(com.modcron.engine.LogQuery.all(10_000)).stream()
+              .map(l -> l.text())
+              .filter(l -> l.startsWith("Session ssh-") && l.contains(" ended ("))
+              .toList();
+      if (ended.size() == 2) break;
+      Thread.sleep(20);
+    }
+    assertThat(ended).as("one line per session in the node log").hasSize(2);
   }
 }

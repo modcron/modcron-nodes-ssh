@@ -69,7 +69,7 @@ import tools.jackson.databind.node.ObjectNode;
             + " Interactive mode also one message when a session ends: `{session, user, lines,"
             + " reason}`, reason `ended` (Ctrl-D, `exit`, or the end of the input), `left` (the"
             + " client went away), `idle`, `flow` (the answer's Close when), `closed` (the action"
-            + " Close sessions) or `stopped` (the node stopped). To tell them apart: a session's end"
+            + " Close sessions). To tell them apart: a session's end"
             + " has `session` and `reason`; a command's or a line's has `ended` and `status`.\n"
             + "\n"
             + "A trigger has no error output.\n"
@@ -119,6 +119,8 @@ import tools.jackson.databind.node.ObjectNode;
             + "\n"
             + "## Good to know\n"
             + "\n"
+            + "- When the node stops (a deploy, Disable), the server closes its connections first: open"
+            + " sessions are cut off without words, and the node log says each ended.\n"
             + "- No port forwarding, agent forwarding or X11, and nothing runs on this server.\n"
             + "- Its actions (in Operate, right-click the node): Rotate host key, a new SSH host key for"
             + " this node (clients that remembered the old one refuse the new one until they forget"
@@ -378,6 +380,7 @@ public class SshIn implements TriggerNode<SshIn.Config> {
 
   @Override
   public void stop(TriggerHost<Config> host) {
+    // the server has closed the node's connections already: each session ends as its connection drops
     for (ShellSession s : sessions) s.stop();
     SshListener l = listener;
     listener = null;
