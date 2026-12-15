@@ -519,7 +519,7 @@ class InteractiveTest {
   // ---- a node saved before Mode
 
   @Test
-  void aNodeSavedWithoutModeLoadsAsCommandsAndStillRefusesAShell() throws Exception {
+  void aNodeSavedWithoutModeLoadsAsCommandsAndAnswersAShellWithHowToGiveACommand() throws Exception {
     var saved = Configs.build(SshIn.Config.class, Map.of("socket", "2222/tcp"));
     assertThat(saved.mode()).isEqualTo("commands");
     assertThat(saved.interactive()).isFalse();
@@ -533,15 +533,21 @@ class InteractiveTest {
       ByteArrayOutputStream out = new ByteArrayOutputStream();
       ch.setOut(out);
       ch.setErr(out);
+      ch.open().verify(Duration.ofSeconds(10));
       try {
-        ch.open().verify(Duration.ofSeconds(10));
         ch.getInvertedIn().write("hello\n".getBytes(StandardCharsets.UTF_8));
         ch.getInvertedIn().flush();
       } catch (Exception e) {
-        // refused: as before
+        // already ended
       }
-      Thread.sleep(1000);
-      assertThat(out.toString(StandardCharsets.UTF_8)).as("no session: nothing shown").isEmpty();
+      ch.waitFor(EnumSet.of(ClientChannelEvent.CLOSED), Duration.ofSeconds(20));
+      assertThat(out.toString(StandardCharsets.UTF_8))
+          .as("no session: one line on how to give a command")
+          .isEqualTo(
+              "This SSH In runs commands: give one, as in ssh -p "
+                  + port
+                  + " host 'your command'. Interactive mode (a prompt) is a setting of the node.\n");
+      assertThat(ch.getExitStatus()).isEqualTo(2);
       assertThat(Chat.SEEN).as("no session: no line sent").isEmpty();
     }
     try (ClientSession s = client.signIn(port, "builder", TestKeys.pair("ed25519"), null);

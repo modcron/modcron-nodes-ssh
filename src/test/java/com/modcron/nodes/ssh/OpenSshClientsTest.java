@@ -102,10 +102,15 @@ class OpenSshClientsTest {
       List<String> withInput = common("ssh", "-p");
       withInput.addAll(List.of("builder@127.0.0.1", "count"));
       assertThat(run(withInput, "three words here")).contains("you said: count / three words here");
-      // no shell
+      // no shell in Commands mode: one line saying how to give a command, and a non-zero exit
+      String words = "This SSH In runs commands: give one, as in ssh -p " + port + " host 'your command'."
+          + " Interactive mode (a prompt) is a setting of the node.";
       List<String> shell = common("ssh", "-p");
       shell.addAll(List.of("-T", "builder@127.0.0.1"));
-      assertThat(run(shell, "ls\n")).doesNotStartWith("exit 0").contains("shell request failed");
+      assertThat(run(shell, "ls\n")).startsWith("exit 2").contains(words).doesNotContain("you said");
+      List<String> terminal = common("ssh", "-p");
+      terminal.addAll(List.of("-tt", "builder@127.0.0.1"));
+      assertThat(run(terminal, "ls\n")).startsWith("exit 2").contains(words + "\r\n");
 
     } finally {
       t.down();

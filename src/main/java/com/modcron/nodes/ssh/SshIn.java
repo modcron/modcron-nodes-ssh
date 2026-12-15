@@ -55,7 +55,8 @@ import tools.jackson.databind.node.ObjectNode;
             + "- Commands mode (the default): `ssh -p <port> user@host '<command>'` starts a flow with"
             + " `{command, user, keyFingerprint, stdin}` as the payload. The answer gives the client"
             + " its standard output, standard error and exit code (see the Answer settings); without"
-            + " an answer by the deadline the client gets exit code 124.\n"
+            + " an answer by the deadline the client gets exit code 124. `ssh` without a command"
+            + " gets one line on how to give one, and exit code 2.\n"
             + "- Interactive mode: `ssh -p <port> user@host` opens a session. Each line you type"
             + " is one message, `{line, session, first, user, keyFingerprint}`, and its answer"
             + " is printed whole, then the prompt. `session` stays the same for the whole session,"
@@ -331,6 +332,7 @@ public class SshIn implements TriggerNode<SshIn.Config> {
         Listening.start(
             host, options, server -> {
               server.setCommandFactory((channel, command) -> new In(host, command, limit, deadline, c));
+              if (!interactive) server.setShellFactory(channel -> new CommandsOnly(c.socket()));
               if (interactive) {
                 server.setShellFactory(channel -> new ShellSession(node));
                 server.setChannelFactories(TerminalChannel.factories(server.getChannelFactories()));
@@ -563,6 +565,63 @@ public class SshIn implements TriggerNode<SshIn.Config> {
       }
       OPEN.decrementAndGet();
     }
+  }
+
+  /**
+   * A shell asked of SSH In in Commands mode (ssh with no command): one line saying how to give a
+   * command, then the end with exit code {@link #EXIT_CODE}. No flow starts.
+   */
+  static final class CommandsOnly implements Command {
+    static final int EXIT_CODE = 2;
+
+    private final String socket;
+    private OutputStream err;
+    private ExitCallback exit;
+
+    CommandsOnly(String socket) {
+      this.socket = socket;
+    }
+
+    /** The line, with this node's port when its socket is one. */
+    static String words(String socket) {
+      String s = socket == null ? "" : socket.strip();
+      String port = s.matches("\\d+/tcp") ? s.substring(0, s.indexOf('/')) : "<port>";
+      return "This SSH In runs commands: give one, as in ssh -p "
+          + port
+          + " host 'your command'. Interactive mode (a prompt) is a setting of the node.";
+    }
+
+    @Override
+    public void setInputStream(InputStream in) {}
+
+    @Override
+    public void setOutputStream(OutputStream out) {}
+
+    @Override
+    public void setErrorStream(OutputStream err) {
+      this.err = err;
+    }
+
+    @Override
+    public void setExitCallback(ExitCallback callback) {
+      this.exit = callback;
+    }
+
+    @Override
+    public void start(ChannelSession channel, Environment env) {
+      // a terminal (ssh without -T) needs a carriage return to start the next line at its left
+      boolean terminal = env != null && env.getEnv().get(Environment.ENV_TERM) != null; // a pty asked for
+      try {
+        err.write((words(socket) + (terminal ? "\r\n" : "\n")).getBytes(StandardCharsets.UTF_8));
+        err.flush();
+      } catch (IOException | RuntimeException e) {
+        // the client left: the end is all there is to say
+      }
+      exit.onExit(EXIT_CODE, "commands only");
+    }
+
+    @Override
+    public void destroy(ChannelSession channel) {}
   }
 
   /** One command: read its input, start a flow, and wait for the answer or the deadline. */
