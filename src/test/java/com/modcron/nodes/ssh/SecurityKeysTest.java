@@ -142,6 +142,13 @@ class SecurityKeysTest {
         .anySatisfy(m -> assertThat(m).contains("Line 2 is a ssh-dss key; this node takes ssh-ed25519, ecdsa, rsa and security keys (sk-"))
         .anySatisfy(m -> assertThat(m).contains("Line 3 is a ssh-foo key; this node takes"));
     assertThat(AllowedKeys.parse(text).size()).isEqualTo(1);
+
+    // a type with control characters is named without them
+    List<Problem> odd = new ArrayList<>();
+    AllowedKeys.check("allowedKeys", line("ssh-\u001b[2Jx"), odd);
+    assertThat(odd).extracting(Problem::message).singleElement().satisfies(m -> assertThat(m)
+        .contains("Line 1 is a ssh-?[2Jx key;")
+        .doesNotContain("\u001b"));
   }
 
   @Test
