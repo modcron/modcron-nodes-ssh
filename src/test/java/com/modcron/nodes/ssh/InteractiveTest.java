@@ -546,7 +546,7 @@ class InteractiveTest {
           .isEqualTo(
               "This SSH In runs commands: give one, as in ssh -p "
                   + port
-                  + " host 'your command'. Interactive mode (a prompt) is a setting of the node.\n");
+                  + " host 'your command'. Interactive mode (a prompt) is a setting of this node: set Mode to interactive.\n");
       assertThat(ch.getExitStatus()).isEqualTo(2);
       assertThat(Chat.SEEN).as("no session: no line sent").isEmpty();
     }

@@ -75,7 +75,7 @@ SFTP In and SSH In make Modcron listen for SSH clients, such as a scanner that u
 
 ### SSH In: Interactive mode (0.6)
 
-For a chat from a terminal, such as talking to an Agent: set *Mode* to `interactive`. Commands keep working as in `commands` mode (the default; a node saved before 0.6 has no *Mode* and stays in `commands` mode, where `ssh` without a command gets one line, "This SSH In runs commands: give one, as in ssh -p <port> host 'your command'. Interactive mode (a prompt) is a setting of the node.", and exit code 2; no flow starts).
+For a chat from a terminal, such as talking to an Agent: set *Mode* to `interactive`. Commands keep working as in `commands` mode (the default; a node saved before 0.6 has no *Mode* and stays in `commands` mode, where `ssh` without a command gets one line, "This SSH In runs commands: give one, as in ssh -p <port> host 'your command'. Interactive mode (a prompt) is a setting of this node: set Mode to interactive.", and exit code 2; no flow starts).
 
 - `ssh -p <port> user@host` (with or without a terminal) opens a session: the optional *Greeting*, then the *Prompt* (`> `). **Each line you type is one message**: payload `{line, session, first, user, keyFingerprint}`. `session` is an id that stays the same for the whole session, for flows that keep something for each session by it; `first` is true for the session's first line.
 - **The answer** comes through the reply connector with the same *Answer* settings as a command's, is printed whole (standard output, then standard error), then the prompt. The exit code is ignored in a session: a non-zero one prints standard error and the session stays open.

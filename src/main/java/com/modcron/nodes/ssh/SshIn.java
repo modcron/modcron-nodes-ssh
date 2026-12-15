@@ -588,7 +588,8 @@ public class SshIn implements TriggerNode<SshIn.Config> {
       String port = s.matches("\\d+/tcp") ? s.substring(0, s.indexOf('/')) : "<port>";
       return "This SSH In runs commands: give one, as in ssh -p "
           + port
-          + " host 'your command'. Interactive mode (a prompt) is a setting of the node.";
+          + " host 'your command'. Interactive mode (a prompt) is a setting of this node: set Mode"
+          + " to interactive.";
     }
 
     @Override
