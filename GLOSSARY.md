@@ -50,7 +50,7 @@ _Avoid_: known host, cached key
 **Reply connector** — SSH In's input for the answer: a message wired back to it answers the caller its request came
 from. The only way to answer; SSH Response is removed.
 
-**Security key** — A hardware key (FIDO) that holds a sign-in key and signs only when touched: `sk-ssh-ed25519`,
+**Security key** — A hardware key (FIDO) that holds the private key and signs only when touched: `sk-ssh-ed25519`,
 `sk-ecdsa` in Allowed public keys. Each sign-in needs the touch unless its line says `no-touch-required`;
 `verify-required` also needs its PIN or fingerprint.
 _Avoid_: FIDO key, U2F key, hardware token
