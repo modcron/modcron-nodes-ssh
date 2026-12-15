@@ -16,9 +16,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import org.apache.sshd.common.AttributeRepository;
+import org.apache.sshd.common.config.keys.u2f.SecurityKeyPublicKey;
 import org.apache.sshd.common.session.Session;
 import org.apache.sshd.core.CoreModuleProperties;
 import org.apache.sshd.server.SshServer;
+import org.apache.sshd.server.auth.pubkey.AuthorizedKeyEntriesPublickeyAuthenticator;
 import org.apache.sshd.server.forward.RejectAllForwardingFilter;
 import org.apache.sshd.server.session.ServerSession;
 
@@ -154,16 +156,27 @@ final class SshListener implements AutoCloseable {
     CoreModuleProperties.MAX_AUTH_REQUESTS.set(server, 6);
     CoreModuleProperties.SERVER_IDENTIFICATION.set(server, "Modcron");
     CoreModuleProperties.WINDOW_SIZE.set(server, (long) CHANNEL_WINDOW);
+    server.setSignatureFactories(
+        SecurityKeySignatures.said(
+            server.getSignatureFactories(),
+            (session, key, why) ->
+                failed(address(session), "key " + HostKeys.fingerprint(key) + " (" + why + ")", false)));
     server.setPublickeyAuthenticator(
         (user, key, session) -> {
           String from = address(session);
           // a key cannot be guessed, and clients offer several in turn: no back-off for keys
-          boolean ok = userMatches(user) && options.keys().allows(key);
+          AllowedKeys.Allowed allowed = userMatches(user) ? options.keys().match(key) : null;
+          boolean ok = allowed != null;
           String fp = HostKeys.fingerprint(key);
           if (ok) {
             succeeded(from);
             session.setAttribute(USER, user);
             session.setAttribute(KEY_FINGERPRINT, fp);
+            if (key instanceof SecurityKeyPublicKey<?>) {
+              // the library checks a security key's signature with its line's options
+              // (no-touch-required, verify-required) when it finds the line here
+              session.setAttribute(AuthorizedKeyEntriesPublickeyAuthenticator.AUTHORIZED_KEY, allowed.entry());
+            }
           } else {
             failed(
                 from,

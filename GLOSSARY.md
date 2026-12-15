@@ -4,7 +4,8 @@ Terms of this plugin. Modcron's own terms (message, node, service, alarm, simula
 control action) mean what Modcron's glossary says. In Modcron a **connection** is a line between two nodes, so
 these texts always say **SSH connection** in full.
 
-**Allowed public keys** — The keys that may sign in to SFTP In or SSH In, one per line as in `authorized_keys`.
+**Allowed public keys** — The keys that may sign in to SFTP In or SSH In, one per line as in `authorized_keys`:
+Ed25519, ECDSA and RSA keys, and security keys.
 
 **Caller (SSH In)** — A client whose command waits for its answer. The engine holds it until a message reaches SSH In's
 reply connector (the answer: standard output, standard error, exit code; once), the deadline passes (exit code 124), or
@@ -48,6 +49,11 @@ _Avoid_: known host, cached key
 
 **Reply connector** — SSH In's input for the answer: a message wired back to it answers the caller its request came
 from. The only way to answer; SSH Response is removed.
+
+**Security key** — A hardware key (FIDO) that holds a sign-in key and signs only when touched: `sk-ssh-ed25519`,
+`sk-ecdsa` in Allowed public keys. Each sign-in needs the touch unless its line says `no-touch-required`;
+`verify-required` also needs its PIN or fingerprint.
+_Avoid_: FIDO key, U2F key, hardware token
 
 **Session (SSH In)** — In Interactive mode, what passes between SSH In and one client that asked for a shell: from sign-in until
 it is closed (Ctrl-D or `exit`, the end of the input, the idle limit, the answer's Close when, Close sessions, the node
