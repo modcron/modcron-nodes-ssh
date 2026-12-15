@@ -52,7 +52,8 @@ from. The only way to answer; SSH Response is removed.
 **Session (SSH In)** — In Interactive mode, what passes between SSH In and one client that asked for a shell: from sign-in until
 it is closed (Ctrl-D or `exit`, the end of the input, the idle limit, the answer's Close when, Close sessions, the node
 stopping) or the client leaves. Each line entered is one message with the session's id; one line waits for its answer at a
-time. Its end is one message on done, with the reason. Not an MQTT broker session, not a Bridge session.
+time. Its end is one message on done, with the reason, except when the node stops: then the server cuts the connection and
+there is no message. Not an MQTT broker session, not a Bridge session.
 _Avoid_: chat, conversation (alone), shell, connection
 
 **SSH connection** — One signed-in connection to an SSH server, shared by every node whose service has the same
