@@ -85,7 +85,7 @@ For a chat from a terminal, such as talking to an Agent: set *Mode* to `interact
 - **A line is at most 64 KB**: a longer one is not sent, and the person is told "That line is too long: 64 KB at most. It was not sent."
 - *Idle limit* (15 minutes, 1 to 1440): a session with no input for that long is closed in words; never while a line waits for its answer.
 - **The output done** gives one message per finished line (as for a command) and one when a session ends: `{session, user, lines, reason}`, where `lines` is how many lines it sent and `reason` is `ended` (Ctrl-D, `exit`, or the end of the input), `left` (the client went away), `idle`, `flow` (*Answer: close when*), or `closed` (the action below). To tell them apart, a flow checks for `reason` (or `session`): only a session's end has it; a line's or a command's has `ended` and `status`.
-- **When the node stops** (a deploy that changes or removes it, Disable), the server closes its connections before it stops the node: open sessions are cut off without words, and the node log says each ended (no message on done then).
+- **When the node stops** (a deploy that changes or removes it, Disable), the server closes its connections before it stops the node: open sessions are cut off without words, and the node log says each ended. No message leaves by done for them, so a flow that keeps something per session also lets it expire (the example's `forgetAfter`).
 - **In Operate, right-click the node › Close sessions** (`close-sessions`) ends every open session, each with "This session was closed from Modcron."
 - **Memory:** each connection is also charged what a session holds (the line being typed and what is typed ahead, 64 KB each, and its buffers: 160 KB), so *Most sessions* bounds it; each line's text is counted in the server's working memory as it is made (without room: "busy, try again shortly: the server is short of working memory for this line now"); the defaults are proven at 128 MB with two nodes of 4 sessions each sending lines at the limit. The connection's own idle limit becomes the *Idle limit* plus the *Deadline* plus a minute, a back-up for the session's.
 - **A client is cut off at connect, without words, when the server has no room for another connection** (a limit of the server, not of this node, and so for commands too); *Most sessions* at its default keeps that from happening.
@@ -101,7 +101,7 @@ SSH In (Mode: interactive)
   → SSH In's reply connector       (the answer is printed, then the prompt)
 SSH In's done
   → JS Function (Stores: chats)   if (message.payload.reason) store('chats').delete(message.payload.session); return null;
-What the Agent kept for a session is deleted when the session ends; forgetAfter catches any left behind (a server stop, say).
+What the Agent kept for a session is deleted when the session ends; forgetAfter catches any left behind (a session cut off by the node stopping, a server stop).
 To end a session from the flow (on "bye", say), set payload.close to true.
 ```
 
