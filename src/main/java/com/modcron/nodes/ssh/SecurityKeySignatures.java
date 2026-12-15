@@ -43,12 +43,12 @@ final class SecurityKeySignatures {
   /** Why a security key's signature with these flags is refused for this key, or null. */
   static String why(SecurityKeyPublicKey<?> key, int flags) {
     if ((flags & USER_PRESENT) == 0 && !key.isNoTouchRequired()) {
-      return "the security key was not touched: touch it when it asks, or put no-touch-required"
-          + " before the key in its line";
+      return "the security key was not touched; its line does not say no-touch-required, so each"
+          + " sign-in needs a touch: touch it when it asks";
     }
     if ((flags & USER_VERIFIED) == 0 && key.isVerifyRequired()) {
-      return "the security key's PIN or fingerprint was not checked, which verify-required in its"
-          + " line asks for";
+      return "the sign-in was not verified by PIN or fingerprint, which verify-required in its line"
+          + " asks for: verify when the key asks";
     }
     return null;
   }

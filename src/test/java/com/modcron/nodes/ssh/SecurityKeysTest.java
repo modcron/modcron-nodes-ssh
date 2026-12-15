@@ -78,8 +78,9 @@ class SecurityKeysTest {
     try (NodeHarness h = sshIn(key.line())) {
       assertThatThrownBy(() -> signIn(key, (byte) 0)).hasMessageContaining("No more authentication methods");
       assertThat(Logs.await(h, "Refused a sign-in from 127.0.0.1 with key " + HostKeys.fingerprint(key.key)))
-          .contains("the security key was not touched")
-          .contains("no-touch-required");
+          .contains(
+              "(the security key was not touched; its line does not say no-touch-required, so each"
+                  + " sign-in needs a touch: touch it when it asks)");
     }
   }
 
@@ -99,7 +100,9 @@ class SecurityKeysTest {
       assertThatThrownBy(() -> signIn(key, TestSecurityKey.TOUCHED))
           .hasMessageContaining("No more authentication methods");
       assertThat(Logs.await(h, "Refused a sign-in from 127.0.0.1 with key " + HostKeys.fingerprint(key.key)))
-          .contains("PIN or fingerprint was not checked");
+          .contains(
+              "(the sign-in was not verified by PIN or fingerprint, which verify-required in its line"
+                  + " asks for: verify when the key asks)");
     }
     port = TestClient.freePort();
     try (NodeHarness h = sshIn("verify-required " + key.line());
