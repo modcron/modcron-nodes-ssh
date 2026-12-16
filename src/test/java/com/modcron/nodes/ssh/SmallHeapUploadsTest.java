@@ -40,7 +40,7 @@ class SmallHeapUploadsTest {
     assertThat(p.exitValue()).as("exit code at 128 MB; output:\n" + out).isZero();
     assertThat(out).as(out).contains("uploads: " + uploads);
     List<String> results = out.lines().filter(l -> l.equals("read") || l.equals("refused")).toList();
-    System.out.println("SMALLHEAP uploads " + fileMib + " MiB x" + uploads + " at " + largestMib + " MiB/" + sessions + ": " + results);
+    System.out.println("SMALLHEAP uploads " + fileMib + " MB x" + uploads + " at " + largestMib + " MB/" + sessions + ": " + results);
     out.lines().filter(l -> l.startsWith("log: ")).forEach(l -> System.out.println("SMALLHEAP " + l));
     assertThat(results).as(out).hasSize(uploads);
     assertThat(out).doesNotContain("short: ");
