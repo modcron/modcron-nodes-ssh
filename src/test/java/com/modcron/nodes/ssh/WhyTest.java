@@ -37,7 +37,7 @@ class WhyTest {
     assertThat(Why.of(new EOFException())).isEqualTo("the connection was closed");
     assertThat(Why.of(new SocketException())).isEqualTo("the connection was closed");
     assertThat(Why.of(new InterruptedException())).isEqualTo("it was interrupted");
-    assertThat(Why.of(new IllegalStateException())).isEqualTo("an unexpected error (IllegalStateException)");
+    assertThat(Why.of(new IllegalStateException())).isEqualTo("an unexpected error");
   }
 
   @Test

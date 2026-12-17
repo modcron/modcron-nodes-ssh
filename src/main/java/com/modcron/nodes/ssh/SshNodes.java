@@ -263,11 +263,7 @@ final class SshNodes {
   }
 
   /** The draft check of a service field. */
-  static void checkService(String service, List<Problem> problems) {
-    if (service == null || service.isBlank()) {
-      problems.add(Problem.error("service", "Choose an SSH server service."));
-    }
-  }
+  // (A required service field is checked by the server: "Choose … service." comes from it, once.)
 
   /**
    * Warns when text a message fills in decides what happens on the server and a trigger upstream

@@ -71,7 +71,7 @@ final class GeneratedKeys {
       return out.toString(StandardCharsets.US_ASCII);
     } catch (IOException | java.security.GeneralSecurityException e) {
       throw new NodeError(
-          "Could not generate an Ed25519 key (" + e.getClass().getSimpleName() + ").");
+          "Could not generate an Ed25519 key: " + Why.of(e) + ".");
     }
   }
 

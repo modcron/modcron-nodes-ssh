@@ -214,4 +214,22 @@ class SimulateAndDraftTest {
       }
     };
   }
+
+  @Test
+  void aNodeWithNoServiceGetsOneLineAboutItFromTheDraftCheck() {
+    for (Class<? extends com.modcron.node.ProcessNode<?>> type : List.of(SshCommand.class, Sftp.class)) {
+      Throwable refused =
+          org.assertj.core.api.Assertions.catchThrowable(
+              () -> com.modcron.testing.NodeHarness.of(type).config(Map.of("service", "", "command", "ls", "operation", "list", "path", "/")).start());
+      String said = String.valueOf(refused == null ? null : refused.getMessage());
+      // the server's own line only: the node adds no second "Choose … service" of its own
+      assertThat(said.split("Choose an? ", -1)).as(type.getSimpleName() + ": " + said).hasSize(2);
+    }
+  }
+
+  @Test
+  void anErrorWithNoWordsIsNeverSaidAsAJavaClassName() {
+    assertThat(Words.ofConnect(new IllegalStateException(), java.time.Duration.ofSeconds(5)))
+        .isEqualTo("the SSH connection failed: an unexpected error");
+  }
 }

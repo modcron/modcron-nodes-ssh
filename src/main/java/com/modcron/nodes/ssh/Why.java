@@ -43,6 +43,6 @@ final class Why {
     if (e instanceof InterruptedException || e instanceof java.util.concurrent.CancellationException)
       return "it was interrupted";
     if (e instanceof OutOfMemoryError) return "the server ran short of memory";
-    return "an unexpected error (" + e.getClass().getSimpleName() + ")";
+    return "an unexpected error"; // never the name of a Java class
   }
 }

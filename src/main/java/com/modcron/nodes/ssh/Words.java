@@ -44,7 +44,7 @@ final class Words {
     if (m.contains("protocol") || m.contains("identification")) {
       return "what answers there does not speak SSH";
     }
-    return "the SSH connection failed (" + e.getClass().getSimpleName() + ")";
+    return "the SSH connection failed: " + Why.of(e);
   }
 
   /** Whether the failure is in the key exchange (before signing in). */

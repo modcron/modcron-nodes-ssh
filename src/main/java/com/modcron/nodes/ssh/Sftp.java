@@ -787,7 +787,6 @@ public class Sftp implements ProcessNode<Sftp.Config> {
   @Override
   public List<Problem> validate(Config c, DraftView draft) {
     List<Problem> problems = new ArrayList<>();
-    SshNodes.checkService(c.service(), problems);
     String op = blank(c.operation()) ? "read" : c.operation().strip();
     if (!List.of("read", "write", "list", "delete", "rename", "mkdir").contains(op)) {
       problems.add(

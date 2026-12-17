@@ -438,7 +438,6 @@ public class SshCommand implements ProcessNode<SshCommand.Config> {
   @Override
   public List<Problem> validate(Config c, DraftView draft) {
     List<Problem> problems = new ArrayList<>();
-    SshNodes.checkService(c.service(), problems);
     if (blank(c.command())) {
       problems.add(Problem.error("command", "A command is required."));
     } else {
