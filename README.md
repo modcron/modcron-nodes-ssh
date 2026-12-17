@@ -23,7 +23,7 @@ Failures go to the node's error output, in words. A test run (simulate) connects
 
 ### SSH Command
 
-- *Command* is the text you would type after `ssh user@host`; it runs in the account's login shell. It may hold `{{path}}` templates such as `{{payload.command}}`. Then the message decides what runs, and if a trigger upstream takes messages from outside the server (a webhook, MQTT, a chat), the draft check warns: "A message decides what runs on the SSH server of service '…'".
+- *Command* is the text you would type after `ssh user@host`; it runs in the account's login shell. It may hold `{{path}}` templates such as `{{payload.command}}`. Then the message decides what runs, and if a trigger before it takes messages from outside the server (a webhook, MQTT, a chat), the draft check warns: "A message decides what runs on the SSH server of service '…'".
 - *Standard input* (optional) is a path in the message; its text is given to the command, which then reads end of input. Without it the command reads end of input at once.
 - *Time limit* (60 s by default, at most an hour): when it passes, the SSH channel is closed and the message goes to the error output. The command may still be running on the server.
 - *Output cap*: standard output and standard error are each kept up to 1 MiB by default (at most 16 MiB), as text in the *Encoding* (UTF-8). Past the cap the text is cut and `stdoutCut` or `stderrCut` is true; the command is not stopped, because refusing would lose the result of a command that has already run. The node reserves the working memory for both caps before it sends the command, so a server short of memory refuses the message before anything runs.
