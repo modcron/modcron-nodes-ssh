@@ -137,10 +137,9 @@ class CatalogueTest {
   }
 
   @Test
-  void thePaletteCategoryIsLabelled() throws Exception {
-    var category = SshCommand.class.getPackage().getAnnotation(com.modcron.node.NodeCategory.class);
-    assertThat(category.id()).isEqualTo("ssh");
-    assertThat(category.label()).isEqualTo("SSH");
+  void theTriggersAreInTheSshGroupToo() throws Exception {
+    assertThat(SshIn.class.getAnnotation(com.modcron.node.NodeType.class).category()).isEqualTo("ssh");
+    assertThat(SftpIn.class.getAnnotation(com.modcron.node.NodeType.class).category()).isEqualTo("ssh");
   }
 
   @Test
@@ -183,7 +182,7 @@ class CatalogueTest {
       }
       assertThat(t.kind()).isEqualTo("trigger");
       {
-        assertThat(t.category()).isEqualTo("triggers");
+        assertThat(t.category()).isEqualTo("ssh");
         if (t.id().equals("ssh-in")) {
           assertThat(t.controlActions()).extracting("name").containsExactlyInAnyOrder("rotate-host-key", "close-sessions");
           assertThat(t.controlActions()).extracting("label").containsExactlyInAnyOrder("Rotate host key", "Close sessions");

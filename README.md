@@ -10,7 +10,7 @@ Words used here are in [GLOSSARY.md](GLOSSARY.md).
 
 ## Node types
 
-Both are in the palette category `ssh` (labelled "SSH").
+All node types are in the palette group SSH (category `ssh`), triggers included.
 
 | Node type | Id | What it does |
 |---|---|---|

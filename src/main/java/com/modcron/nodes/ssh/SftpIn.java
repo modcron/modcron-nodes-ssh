@@ -61,7 +61,7 @@ import tools.jackson.databind.node.ObjectNode;
             + " folder they see holds no files; reading and deleting are refused. A trigger has no"
             + " error output."
             + SftpIn.ACTIONS,
-    category = "triggers",
+    category = "ssh",
     icon = "file-download",
     takesOutsideInput = true)
 public class SftpIn implements TriggerNode<SftpIn.Config> {

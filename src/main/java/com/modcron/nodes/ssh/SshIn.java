@@ -130,7 +130,7 @@ import tools.jackson.databind.node.ObjectNode;
             + "- Its actions (in Operate, right-click the node): Rotate host key, a new SSH host key for"
             + " this node (clients that remembered the old one refuse the new one until they forget"
             + " it); Close sessions, which ends every open session with a line of words.",
-    category = "triggers",
+    category = "ssh",
     icon = "terminal",
     takesOutsideInput = true,
     replyConnector = true)
