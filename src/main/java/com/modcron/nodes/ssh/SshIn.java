@@ -197,10 +197,10 @@ public class SshIn implements TriggerNode<SshIn.Config> {
           Integer idleMinutes,
       @Field(label = "Most sessions", defaultValue = "4", help = Listening.SESSIONS_HELP) Integer mostSessions,
       @Field(
-              label = "Largest input (KiB)",
+              label = "Largest input (KB)",
               defaultValue = "1024",
               help =
-                  "The most standard input a command may send, 1 to 16384 KiB; more is refused to"
+                  "The most standard input a command may send, 1 to 16384 KB; more is refused to"
                       + " the client. Input is read until the client closes it; a client that sends"
                       + " nothing within a second sends none (so ssh without -n does not hang). Input is"
                       + " held in the server's working memory; a large input that cannot have room"
@@ -433,7 +433,7 @@ public class SshIn implements TriggerNode<SshIn.Config> {
     Listening.check(
         c.socket(), c.allowedKeys(), c.alsoPassword(), c.user(), c.password(), c.mostSessions(), draft, "ssh-in", problems);
     if (c.largestInputKib() != null && (c.largestInputKib() < 1 || c.largestInputKib() > MAX_INPUT_KIB)) {
-      problems.add(Problem.error("largestInputKib", "Largest input is 1 to 16384 KiB."));
+      problems.add(Problem.error("largestInputKib", "Largest input is 1 to 16384 KB."));
     } else {
       Capacity.check(
           problems, draft, "largestInputKib", "Largest input",
@@ -695,7 +695,7 @@ public class SshIn implements TriggerNode<SshIn.Config> {
       try {
         stdin = readInput(held);
       } catch (TooLarge e) {
-        w.answer(new byte[0], ("input too large: " + (limit >> 10) + " KiB at most\n").getBytes(StandardCharsets.UTF_8), 1);
+        w.answer(new byte[0], ("input too large: " + (limit >> 10) + " KB at most\n").getBytes(StandardCharsets.UTF_8), 1);
         return;
       } catch (Overloaded e) {
         w.answer(

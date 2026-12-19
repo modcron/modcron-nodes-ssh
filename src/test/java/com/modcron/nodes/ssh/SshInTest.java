@@ -334,7 +334,7 @@ class SshInTest {
     // Largest input defaults to 1024 KiB here (the flow does not set it)
     Ran r = run("upper", "x".repeat((1 << 20) + 1));
     assertThat(r.code()).isEqualTo(1);
-    assertThat(r.err()).isEqualTo("input too large: 1024 KiB at most\n");
+    assertThat(r.err()).isEqualTo("input too large: 1024 KB at most\n");
     assertThat(run("upper", "ok")).isEqualTo(new Ran("you said: upper / ok\n", "", 0));
   }
   @Test

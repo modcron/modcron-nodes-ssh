@@ -99,12 +99,12 @@ class SftpInTest {
                     out.write(new byte[(1 << 20) + 1]);
                   }
                 })
-            .hasMessageContaining("file too large: 1 MiB at most");
+            .hasMessageContaining("file too large: 1 MB at most");
       }
       h.expectNothing(Duration.ofMillis(300));
       // also in the node log: OpenSSH's sftp shows the client only "Failure"
       assertThat(Logs.await(h, "Refused the upload of '/big.bin' from 127.0.0.1 (scanner)"))
-          .contains("file too large: 1 MiB at most");
+          .contains("file too large: 1 MB at most");
     }
   }
 
@@ -157,8 +157,8 @@ class SftpInTest {
                   }
                 })
             .hasMessageContaining(
-                "too large for this server now: its working memory (64 KiB) holds a file of up to"
-                    + " about 64 KiB when it is the only upload, about 32 KiB while others are held;"
+                "too large for this server now: its working memory (64 KB) holds a file of up to"
+                    + " about 64 KB when it is the only upload, about 32 KB while others are held;"
                     + " try again when it is quieter, or send a smaller file");
       }
       String line = null;

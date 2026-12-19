@@ -106,14 +106,14 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
           String password,
       @Field(label = "Most sessions", defaultValue = "4", help = Listening.SESSIONS_HELP) Integer mostSessions,
       @Field(
-              label = "Largest file (MiB)",
+              label = "Largest file (MB)",
               defaultValue = "16",
               help =
-                  "The largest file a client may upload, 1 to 256 MiB; a larger one is refused to"
+                  "The largest file a client may upload, 1 to 256 MB; a larger one is refused to"
                       + " the client as it passes the limit (\"file too large\"). The file is held in"
                       + " the server's working memory until the flow has it, with its one copy: a"
                       + " server holds a file of up to about its working memory when it is the only"
-                      + " upload, about half of it while others are held (16 MiB and 8 MiB on a 128 MB"
+                      + " upload, about half of it while others are held (16 MB and 8 MB on a 128 MB"
                       + " server), and refuses a larger one in words. A large upload that cannot"
                       + " have room yet waits for it, up to the deadline.")
           Integer largestFileMib) {}
@@ -147,7 +147,7 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
 
   static String mib(long bytes) {
     long m = bytes >> 20;
-    return m > 0 ? m + " MiB" : (bytes >> 10) + " KiB";
+    return m > 0 ? m + " MB" : (bytes >> 10) + " KB";
   }
 
   /** Refused uploads, said in the node log: OpenSSH's sftp shows the client only "Failure". */
@@ -320,7 +320,7 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
     Listening.check(
         c.socket(), c.allowedKeys(), c.alsoPassword(), c.user(), c.password(), c.mostSessions(), draft, "sftp-in", problems);
     if (c.largestFileMib() != null && (c.largestFileMib() < 1 || c.largestFileMib() > MAX_FILE_MIB)) {
-      problems.add(Problem.error("largestFileMib", "Largest file is 1 to 256 MiB."));
+      problems.add(Problem.error("largestFileMib", "Largest file is 1 to 256 MB."));
     } else {
       Capacity.check(
           problems, draft, "largestFileMib", "Largest file",
@@ -468,7 +468,7 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
       long end = position + n;
       if (end > limit) {
         drop();
-        throw refuse("file too large: " + (limit >> 20) + " MiB at most");
+        throw refuse("file too large: " + (limit >> 20) + " MB at most");
       }
       try {
         held.write(position, src);

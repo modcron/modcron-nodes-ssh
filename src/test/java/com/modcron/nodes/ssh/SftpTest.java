@@ -95,7 +95,7 @@ class SftpTest {
     Files.write(files.resolve("big.bin"), new byte[(1 << 20) + 1]);
     String what = error(Map.of("operation", "read", "path", "/big.bin", "sizeLimitMib", 1), "{}");
     assertThat(what)
-        .contains("/big.bin is 1048577 bytes, more than the size limit of 1 MiB")
+        .contains("/big.bin is 1048577 bytes, more than the size limit of 1 MB")
         .contains("nothing was read");
   }
 

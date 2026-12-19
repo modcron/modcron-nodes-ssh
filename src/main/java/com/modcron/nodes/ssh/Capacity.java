@@ -32,6 +32,6 @@ final class Capacity {
 
   private static String mib(long bytes) {
     double m = bytes / 1048576.0;
-    return m == Math.rint(m) ? (long) m + " MiB" : String.format(java.util.Locale.ROOT, "%.1f MiB", m);
+    return m == Math.rint(m) ? (long) m + " MB" : String.format(java.util.Locale.ROOT, "%.1f MB", m);
   }
 }

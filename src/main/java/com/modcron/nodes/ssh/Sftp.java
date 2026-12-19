@@ -142,11 +142,11 @@ public class Sftp implements ProcessNode<Sftp.Config> {
                       + " failed append may leave part of it written.")
           String mode,
       @Field(
-              label = "Size limit (MiB)",
+              label = "Size limit (MB)",
               defaultValue = "16",
               showWhen = "operation=read",
               help =
-                  "The largest file read, 1 to 256 MiB. A larger file is refused before anything"
+                  "The largest file read, 1 to 256 MB. A larger file is refused before anything"
                       + " is read. The node reserves working memory for the file first.")
           Integer sizeLimitMib,
       @Field(
@@ -340,7 +340,7 @@ public class Sftp implements ProcessNode<Sftp.Config> {
               + size
               + " bytes, more than the size limit of "
               + limitMib
-              + " MiB; nothing was read. Raise Size limit (at most 256 MiB) to read it.");
+              + " MB; nothing was read. Raise Size limit (at most 256 MB) to read it.");
     }
     // working memory for the whole file first: a refusal is said before anything is read
     MemoryLease lease = host.memory().reserve(MemoryEstimate.bytes(size));
@@ -819,7 +819,7 @@ public class Sftp implements ProcessNode<Sftp.Config> {
     if (op.equals("read")
         && c.sizeLimitMib() != null
         && (c.sizeLimitMib() < 1 || c.sizeLimitMib() > MAX_READ_MIB)) {
-      problems.add(Problem.error("sizeLimitMib", "The size limit is 1 to 256 MiB."));
+      problems.add(Problem.error("sizeLimitMib", "The size limit is 1 to 256 MB."));
     }
     if (op.equals("list") && !blank(c.pattern())) {
       try {

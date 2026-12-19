@@ -112,11 +112,11 @@ public class SshCommand implements ProcessNode<SshCommand.Config> {
               help = "The character set of the command's output and of text given as input.")
           String encoding,
       @Field(
-              label = "Output cap (MiB)",
+              label = "Output cap (MB)",
               defaultValue = "1",
               help =
                   "The most of standard output, and of standard error, that is kept: 1 to 16"
-                      + " MiB. Past it the text is cut and stdoutCut or stderrCut is true; the"
+                      + " MB. Past it the text is cut and stdoutCut or stderrCut is true; the"
                       + " command is not stopped. The node reserves this much working memory"
                       + " before it runs the command.")
           Integer outputCapMib,
@@ -448,7 +448,7 @@ public class SshCommand implements ProcessNode<SshCommand.Config> {
     if (!blank(c.resultPath())) Paths.checkPath("resultPath", c.resultPath(), problems);
     SshNodes.checkSeconds("timeLimitSeconds", c.timeLimitSeconds(), MAX_SECONDS, problems);
     if (c.outputCapMib() != null && (c.outputCapMib() < 1 || c.outputCapMib() > MAX_OUTPUT_MIB)) {
-      problems.add(Problem.error("outputCapMib", "The output cap is 1 to 16 MiB."));
+      problems.add(Problem.error("outputCapMib", "The output cap is 1 to 16 MB."));
     }
     if (!blank(c.encoding()) && !Charset.isSupported(c.encoding().strip())) {
       problems.add(Problem.error("encoding", "Unknown encoding: " + c.encoding().strip()));
