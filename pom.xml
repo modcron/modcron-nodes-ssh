@@ -31,6 +31,7 @@
     <sshd.version>2.20.1</sshd.version>
     <slf4j.version>1.7.36</slf4j.version>
     <asm.version>9.11.1</asm.version>
+    <pmd.version>7.30.0</pmd.version>
   </properties>
 
   <dependencies>
@@ -115,7 +116,39 @@
           <!-- Java 23+ needs this for the Node API's annotation processor, which writes
                META-INF/modcron/node-types and META-INF/modcron/node-api-version. -->
           <proc>full</proc>
+          <!-- a {@link}, @param or @throws that names nothing fails the build -->
+          <compilerArgs>
+            <arg>-Xdoclint:reference</arg>
+          </compilerArgs>
         </configuration>
+      </plugin>
+      <!-- A parameter of a private method that nothing reads fails the build (scripts/pmd-rules.xml). -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-pmd-plugin</artifactId>
+        <version>3.28.0</version>
+        <configuration>
+          <rulesets>
+            <ruleset>${project.basedir}/scripts/pmd-rules.xml</ruleset>
+          </rulesets>
+          <includeTests>true</includeTests>
+          <linkXRef>false</linkXRef>
+          <printFailingErrors>true</printFailingErrors>
+          <!-- a source PMD cannot parse is not checked: fail, do not pass over it -->
+          <skipPmdError>false</skipPmdError>
+        </configuration>
+        <executions>
+          <execution>
+            <id>unused-private-parameters</id>
+            <phase>verify</phase>
+            <goals><goal>check</goal></goals>
+          </execution>
+        </executions>
+        <!-- Pinned: the plugin brings PMD 7.17.0, which cannot read the class files of Java 26 and 27. -->
+        <dependencies>
+          <dependency><groupId>net.sourceforge.pmd</groupId><artifactId>pmd-core</artifactId><version>${pmd.version}</version></dependency>
+          <dependency><groupId>net.sourceforge.pmd</groupId><artifactId>pmd-java</artifactId><version>${pmd.version}</version></dependency>
+        </dependencies>
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

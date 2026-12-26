@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<ruleset name="modcron-nodes-ssh" xmlns="http://pmd.sourceforge.net/ruleset/2.0.0">
+  <description>What the build fails on: a private method's parameter that nothing reads. PMD skips
+    names that start with "unused" or "ignored": do not use them to get past it.</description>
+  <rule ref="category/java/bestpractices.xml/UnusedFormalParameter"/>
+</ruleset>
