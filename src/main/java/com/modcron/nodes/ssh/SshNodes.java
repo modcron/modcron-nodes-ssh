@@ -262,7 +262,6 @@ final class SshNodes {
     }
   }
 
-  /** The draft check of a service field. */
   // (A required service field is checked by the server: "Choose … service." comes from it, once.)
 
   /**
