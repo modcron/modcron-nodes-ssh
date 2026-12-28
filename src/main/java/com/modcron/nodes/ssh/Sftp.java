@@ -95,7 +95,8 @@ public class Sftp implements ProcessNode<Sftp.Config> {
                   "The file or folder on the server, such as /srv/in/report.csv; a relative path"
                       + " starts in the account's home folder. {{path}} puts in a value from the"
                       + " message, such as /srv/in/{{payload.name}}: then the message decides"
-                      + " which file is touched.")
+                      + " which file is touched."
+                      + PathField.HELP)
           String path,
       @Field(
               label = "To",
@@ -103,7 +104,8 @@ public class Sftp implements ProcessNode<Sftp.Config> {
               showWhen = "operation=rename",
               help =
                   "The new path. Refused if something is there already. {{path}} puts in a value"
-                      + " from the message.")
+                      + " from the message."
+                      + PathField.HELP)
           String to,
       @Field(
               label = "Attachment",
@@ -263,8 +265,8 @@ public class Sftp implements ProcessNode<Sftp.Config> {
     SshNodes.Held h = held;
     if (h == null) throw new NodeError("The node is not running.");
     String op = blank(c.operation()) ? "read" : c.operation().strip();
-    String path = render("Path", c.path(), in);
-    String to = op.equals("rename") ? render("To", c.to(), in) : null;
+    String path = PathField.render("Path", c.path(), in);
+    String to = op.equals("rename") ? PathField.render("To", c.to(), in) : null;
     String resultPath = blank(c.resultPath()) ? "payload" : c.resultPath();
     if (h.simulated) return simulated(in, host, h, op, path, to, resultPath);
     int seconds = c.timeLimitSeconds() == null ? 120 : c.timeLimitSeconds();
@@ -702,19 +704,6 @@ public class Sftp implements ProcessNode<Sftp.Config> {
   }
 
   // ---- helpers
-
-  private static String render(String field, String template, Message in) throws NodeError {
-    String s;
-    try {
-      s = Path.render(template, in);
-    } catch (IllegalArgumentException e) {
-      throw new NodeError("Bad template in " + field + ": " + Why.of(e), e);
-    }
-    if (s == null || s.isBlank()) {
-      throw new NodeError(field + " is empty once the message is filled in.");
-    }
-    return s.strip();
-  }
 
   private static Message write(Message in, String resultPath, JsonNode value) throws NodeError {
     try {
