@@ -31,7 +31,7 @@ final class Listening {
           + " AAAA… name): ssh-ed25519, ecdsa and rsa keys, and security keys (sk-ssh-ed25519,"
           + " sk-ecdsa). A security key must be touched at each sign-in, unless no-touch-required is"
           + " before the key in its line; verify-required there also asks for its PIN or"
-          + " fingerprint. Other options before a key are ignored. Lines starting with # are left out.";
+          + " fingerprint. Other options before a key are ignored. Lines starting with # are left out. With no keys listed, every key is refused.";
 
   static final String PASSWORD_SWITCH_HELP =
       "Off by default. On: the User name and Password below also sign in, for devices that cannot"
