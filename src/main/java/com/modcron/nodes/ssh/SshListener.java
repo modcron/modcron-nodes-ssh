@@ -20,7 +20,9 @@ import org.apache.sshd.common.config.keys.u2f.SecurityKeyPublicKey;
 import org.apache.sshd.common.session.Session;
 import org.apache.sshd.core.CoreModuleProperties;
 import org.apache.sshd.server.SshServer;
+import org.apache.sshd.server.auth.password.UserAuthPasswordFactory;
 import org.apache.sshd.server.auth.pubkey.AuthorizedKeyEntriesPublickeyAuthenticator;
+import org.apache.sshd.server.auth.pubkey.UserAuthPublicKeyFactory;
 import org.apache.sshd.server.forward.RejectAllForwardingFilter;
 import org.apache.sshd.server.session.ServerSession;
 
@@ -208,6 +210,11 @@ final class SshListener implements AutoCloseable {
     } else {
       server.setPasswordAuthenticator(null);
     }
+    // the library's own list adds keyboard-interactive to any password, and nothing here answers it
+    server.setUserAuthFactories(
+        options.allowPassword()
+            ? List.of(UserAuthPublicKeyFactory.INSTANCE, UserAuthPasswordFactory.INSTANCE)
+            : List.of(UserAuthPublicKeyFactory.INSTANCE));
   }
 
   /**
