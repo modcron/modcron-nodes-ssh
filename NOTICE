@@ -6,7 +6,7 @@ This product is a plugin for Modcron and is licensed under the Apache License, V
 Third-party software bundled in the plugin jar (shaded in and relocated under com.modcron.ssh.shaded; each is
 under its own licence, texts in META-INF/LICENSES/):
 
-  Apache MINA SSHD 2.20.1 (org.apache.sshd:sshd-common, sshd-core, sshd-sftp)
+  Apache MINA SSHD 2.21.0 (org.apache.sshd:sshd-common, sshd-core, sshd-sftp)
     Copyright 2008-2026 The Apache Software Foundation. Apache License 2.0. Its NOTICE says:
       "This product includes software developed at The Apache Software Foundation (http://www.apache.org/)."
     Relocated to com.modcron.ssh.shaded.sshd. See LICENSES/Apache-MINA-SSHD-Apache-2.0.txt.

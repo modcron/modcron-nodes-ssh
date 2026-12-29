@@ -1,4 +1,4 @@
-Apache MINA SSHD 2.20.1 (org.apache.sshd:sshd-common, sshd-core, sshd-sftp)
+Apache MINA SSHD 2.21.0 (org.apache.sshd:sshd-common, sshd-core, sshd-sftp)
 
 Copyright 2008-2026 The Apache Software Foundation
 

@@ -28,7 +28,7 @@
     <!-- The Modcron build whose engine and test harness the tests run on (not the Node API). -->
     <modcron.version>0.3.0-SNAPSHOT</modcron.version>
     <jackson.version>3.3.0</jackson.version>
-    <sshd.version>2.20.1</sshd.version>
+    <sshd.version>2.21.0</sshd.version>
     <slf4j.version>1.7.36</slf4j.version>
     <asm.version>9.11.1</asm.version>
     <pmd.version>7.30.0</pmd.version>

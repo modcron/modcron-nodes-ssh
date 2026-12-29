@@ -1,4 +1,4 @@
-jBCrypt, as included in Apache MINA SSHD 2.20.1
+jBCrypt, as included in Apache MINA SSHD 2.21.0
 (org.apache.sshd.common.config.keys.loader.openssh.kdf.BCrypt, which reads OpenSSH private keys
 protected by a passphrase). MINA SSHD's copy comes from
 https://github.com/kruton/jbcrypt/blob/37a5a77/jbcrypt/src/main/java/org/mindrot/jbcrypt/BCrypt.java
