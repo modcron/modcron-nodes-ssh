@@ -222,23 +222,33 @@ class SftpInTest {
     }
   }
 
+  NodeHarness withPassword() {
+    return NodeHarness.of(SftpIn.class).socketsAnyPort()
+        .secret("cam-pw", "cam-secret-1")
+        .config(Map.of("socket", port + "/tcp", "alsoPassword", true, "user", "camera", "password", "cam-pw"))
+        .start();
+  }
+
   @Test
   void aPasswordSignsInOnlyWhenAllowedAndWrongOnesBackOffPerAddress() throws Exception {
-    try (NodeHarness h =
-        NodeHarness.of(SftpIn.class).socketsAnyPort()
-            .secret("cam-pw", "cam-secret-1")
-            .config(Map.of("socket", port + "/tcp", "alsoPassword", true, "user", "camera", "password", "cam-pw"))
-            .start()) {
+    // longer than a sign-in can take on a busy machine, so the address is still waiting at the next try
+    SshListener.backoffFirst = SshListener.BACKOFF_MAX;
+    try (NodeHarness h = withPassword()) {
       try (ClientSession s = client.signIn(port, "camera", null, "cam-secret-1")) {
         assertThat(s.isAuthenticated()).isTrue();
       }
       assertThatThrownBy(() -> client.signIn(port, "camera", null, "wrong")).isInstanceOf(Exception.class);
-      assertThatThrownBy(() -> client.signIn(port, "intruder", null, "cam-secret-1")).isInstanceOf(Exception.class);
       String log = Logs.await(h, "Refused a sign-in from 127.0.0.1 with a password for user camera");
-      assertThat(log).doesNotContain("wrong").doesNotContain("cam-secret-1");
-      // each wrong password makes the address wait longer: even the right one is refused meanwhile
       assertThat(log).contains("it waits");
+      // the address waits: even the right password is refused meanwhile
       assertThatThrownBy(() -> client.signIn(port, "camera", null, "cam-secret-1")).isInstanceOf(Exception.class);
+      assertThat(String.join("\n", h.log())).doesNotContain("cam-secret-1").doesNotContain("wrong");
+    }
+    // a short wait, to see it end: sleeping longer than the wait is only slower, never wrong
+    SshListener.backoffFirst = Duration.ofMillis(200);
+    try (NodeHarness h = withPassword()) {
+      assertThatThrownBy(() -> client.signIn(port, "camera", null, "wrong")).isInstanceOf(Exception.class);
+      assertThatThrownBy(() -> client.signIn(port, "intruder", null, "cam-secret-1")).isInstanceOf(Exception.class);
       Thread.sleep(SshListener.backoffFirst.toMillis() * 4 + 200);
       try (ClientSession s = client.signIn(port, "camera", null, "cam-secret-1")) {
         assertThat(s.isAuthenticated()).isTrue(); // the wait is over, and success starts again
