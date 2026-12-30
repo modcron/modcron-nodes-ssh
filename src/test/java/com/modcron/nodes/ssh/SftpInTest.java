@@ -247,8 +247,9 @@ class SftpInTest {
     // a short wait, to see it end: sleeping longer than the wait is only slower, never wrong
     SshListener.backoffFirst = Duration.ofMillis(200);
     try (NodeHarness h = withPassword()) {
-      assertThatThrownBy(() -> client.signIn(port, "camera", null, "wrong")).isInstanceOf(Exception.class);
+      // first, while the address has nothing to wait for: only the user name can refuse this one
       assertThatThrownBy(() -> client.signIn(port, "intruder", null, "cam-secret-1")).isInstanceOf(Exception.class);
+      assertThatThrownBy(() -> client.signIn(port, "camera", null, "wrong")).isInstanceOf(Exception.class);
       Thread.sleep(SshListener.backoffFirst.toMillis() * 4 + 200);
       try (ClientSession s = client.signIn(port, "camera", null, "cam-secret-1")) {
         assertThat(s.isAuthenticated()).isTrue(); // the wait is over, and success starts again
