@@ -24,6 +24,7 @@ class PasswordChangeTest {
   final Map<String, String> secrets = new ConcurrentHashMap<>();
   final TestClient client = new TestClient();
   Duration backoff;
+  volatile boolean unreadable;
   Engine engine;
   final InMemoryLogRepository logs = new InMemoryLogRepository(100, 100, 10_000, 100);
 
@@ -40,6 +41,9 @@ class PasswordChangeTest {
     if (engine != null) engine.shutdown(Duration.ofSeconds(5));
   }
 
+  static final String NOT_SET = "Secret 'cam-pw' is not set: every password sign-in is refused.";
+  static final String UNREADABLE = "Secret 'cam-pw' could not be read: every password sign-in is refused.";
+
   @ParameterizedTest
   @ValueSource(strings = {"sftp-in", "ssh-in"})
   void theChangedPasswordCountsAtTheNextSignIn(String type) throws Exception {
@@ -55,6 +59,7 @@ class PasswordChangeTest {
                 new SecretResolver() {
                   @Override
                   public String resolve(String namespaceId, String name) {
+                    if (unreadable) throw new IllegalStateException("the secrets file is damaged");
                     return secrets.get(name);
                   }
 
@@ -74,7 +79,7 @@ class PasswordChangeTest {
             Map.of("socket", port + "/tcp", "alsoPassword", true, "user", "camera", "password", "cam-pw"));
     engine.configure().putFlow(new Flow("f", ns, "f", "", List.of(node), List.of(), List.of()));
     engine.configure().deploy("test");
-    awaitLine("SSH host key");
+    awaitLines("SSH host key", 1);
 
     try (ClientSession open = signIn(port, "old-secret-1")) {
       secrets.put("cam-pw", "new-secret-2");
@@ -87,12 +92,28 @@ class PasswordChangeTest {
 
     secrets.put("cam-pw", "");
     assertRefused(port, "new-secret-2");
+    awaitLines(NOT_SET, 1);
     secrets.remove("cam-pw");
     assertRefused(port, "new-secret-2");
-    awaitLine("Secret 'cam-pw' is not set");
-
     secrets.put("cam-pw", "new-secret-2");
     signIn(port, "new-secret-2").close();
+
+    secrets.remove("cam-pw");
+    assertRefused(port, "new-secret-2");
+    awaitLines(NOT_SET, 2); // said again: it had been read in between
+    secrets.put("cam-pw", "new-secret-2");
+    signIn(port, "new-secret-2").close();
+
+    unreadable = true;
+    assertRefused(port, "new-secret-2");
+    assertRefused(port, "new-secret-2");
+    unreadable = false;
+    signIn(port, "new-secret-2").close();
+    unreadable = true;
+    assertRefused(port, "new-secret-2");
+    awaitLines(UNREADABLE, 2);
+    // the log keeps its order, so a line too many would be here by now
+    assertThat(lines(NOT_SET)).isEqualTo(2);
   }
 
   ClientSession signIn(int port, String password) throws java.io.IOException {
@@ -112,12 +133,17 @@ class PasswordChangeTest {
     }
   }
 
-  /** The node log is written after the listener starts and after a refusal: wait for the line. */
-  private void awaitLine(String part) {
+  private long lines(String part) {
+    return logs.lines(LogQuery.all(1000)).stream().filter(l -> l.text().contains(part)).count();
+  }
+
+  /** The node log is written after the listener starts and after a refusal: wait for the lines. */
+  private void awaitLines(String part, int count) {
     long end = System.nanoTime() + Duration.ofSeconds(30).toNanos();
-    while (logs.lines(LogQuery.all(1000)).stream().noneMatch(l -> l.text().contains(part))) {
-      assertThat(System.nanoTime()).as("a log line with: %s", part).isLessThan(end);
+    while (lines(part) < count) {
+      assertThat(System.nanoTime()).as("%s log lines with: %s", count, part).isLessThan(end);
       TestFlow.sleep(20);
     }
+    assertThat(lines(part)).as("log lines with: %s", part).isEqualTo(count);
   }
 }
