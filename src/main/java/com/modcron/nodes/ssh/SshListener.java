@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.function.Consumer;
 import org.apache.sshd.common.AttributeRepository;
 import org.apache.sshd.common.config.keys.u2f.SecurityKeyPublicKey;
@@ -86,13 +87,22 @@ final class SshListener implements AutoCloseable {
             LISTENER_THREADS + mostSessions * threadsPerSession));
   }
 
+  /**
+   * The password's secret, read at every sign-in: a changed secret restarts no node, so a value
+   * kept from the start would stay the one that signs in.
+   *
+   * @param secret the secret's name
+   * @param value its value now, or null if it is not set
+   */
+  record Password(String secret, Supplier<String> value) {}
+
   /** How it signs clients in and how many it takes. */
   record Options(
       String socket,
       AllowedKeys keys,
       String user,
       boolean allowPassword,
-      String password,
+      Password password,
       int mostSessions,
       int threadsPerSession,
       int heldBytesPerSession) {
@@ -101,7 +111,7 @@ final class SshListener implements AutoCloseable {
         AllowedKeys keys,
         String user,
         boolean allowPassword,
-        String password,
+        Password password,
         int mostSessions,
         int threadsPerSession) {
       this(socket, keys, user, allowPassword, password, mostSessions, threadsPerSession, 0);
@@ -132,6 +142,7 @@ final class SshListener implements AutoCloseable {
   private final Options options;
   private final Side side;
   private volatile ConnectionLease lease;
+  private volatile boolean secretTroubleSaid;
   private volatile com.modcron.node.Registration registration;
   /** Per address: {failures in a row, refused until (nanoTime), last failure (nanoTime)}. */
   private final Map<String, long[]> failures = new HashMap<>();
@@ -192,13 +203,15 @@ final class SshListener implements AutoCloseable {
           (user, password, session) -> {
             String from = address(session);
             if (tooMany(from)) return false;
-            boolean ok =
-                options.password() != null
-                    && !options.password().isEmpty()
-                    && userMatches(user)
-                    && MessageDigest.isEqual(
-                        password.getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                        options.password().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            boolean ok = false;
+            if (userMatches(user)) {
+              String now = read(options.password());
+              ok =
+                  now != null
+                      && MessageDigest.isEqual(
+                          password.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                          now.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
             if (ok) {
               succeeded(from);
               session.setAttribute(USER, user);
@@ -304,6 +317,30 @@ final class SshListener implements AutoCloseable {
   /** A sign-in that worked: its address starts again with no back-off. */
   private synchronized void succeeded(String from) {
     failures.remove(from);
+  }
+
+  /**
+   * The password's value now, or null if none signs in. Why none does is said once, until it can be
+   * read again: the line of a refused sign-in may be held back for its address.
+   */
+  private String read(Password password) {
+    String trouble;
+    try {
+      String now = password.value().get();
+      if (now != null && !now.isEmpty()) {
+        secretTroubleSaid = false;
+        return now;
+      }
+      trouble = "is not set";
+    } catch (RuntimeException e) {
+      trouble = "could not be read";
+    }
+    if (!secretTroubleSaid) {
+      secretTroubleSaid = true;
+      String line = "Secret '" + password.secret() + "' " + trouble + ": every password sign-in is refused.";
+      SshConnections.safely(() -> side.warn(line));
+    }
+    return null;
   }
 
   /**

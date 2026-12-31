@@ -44,7 +44,8 @@ final class Listening {
 
   static final String PASSWORD_HELP =
       "The password, when Also allow a password is on: the name of a secret. Never shown, logged"
-          + " or put in a message.";
+          + " or put in a message. Read at each sign-in, so a change counts at once; sessions already"
+          + " signed in stay open (reset the node to end them).";
 
   static final String SESSIONS_HELP =
       "The most clients connected at once, 1 to 64 (and no more than the socket allows); one more"
@@ -88,7 +89,7 @@ final class Listening {
     return mostSessions == null ? 4 : mostSessions;
   }
 
-  /** The options the listener runs with; the password read from its secret. */
+  /** The options the listener runs with; the password's secret must be set. */
   static SshListener.Options options(
       TriggerHost<?> host,
       String socket,
@@ -118,19 +119,20 @@ final class Listening {
       int heldBytesPerSession)
       throws NodeError {
     boolean pw = Boolean.TRUE.equals(alsoPassword);
-    String value = null;
+    SshListener.Password secret = null;
     if (pw) {
-      value = password == null ? null : host.secret(password);
+      String value = password == null ? null : host.secret(password);
       if (value == null || value.isEmpty()) {
         throw new NodeError("Also allow a password is on, but secret '" + password + "' is not set.");
       }
+      secret = new SshListener.Password(password, () -> host.secret(password));
     }
     return new SshListener.Options(
         socket.strip(),
         AllowedKeys.parse(allowedKeys),
         user == null ? null : user.strip(),
         pw,
-        value,
+        secret,
         sessions(mostSessions),
         threadsPerSession,
         heldBytesPerSession);
