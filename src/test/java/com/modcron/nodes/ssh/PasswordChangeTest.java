@@ -16,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.apache.sshd.client.session.ClientSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -49,36 +50,7 @@ class PasswordChangeTest {
   void theChangedPasswordCountsAtTheNextSignIn(String type) throws Exception {
     int port = TestClient.freePort();
     secrets.put("cam-pw", "old-secret-1");
-    engine =
-        Engine.builder()
-            .classPathNodeTypes(false)
-            .nodeTypes(SftpIn.class, SshIn.class)
-            .ownSecrets(new com.modcron.engine.spi.OwnSecretsStore.InMemory())
-            .socketsAnyPort(true, "127.0.0.1", Map.of())
-            .secrets(
-                new SecretResolver() {
-                  @Override
-                  public String resolve(String namespaceId, String name) {
-                    if (unreadable) throw new IllegalStateException("the secrets file is damaged");
-                    return secrets.get(name);
-                  }
-
-                  @Override
-                  public java.util.Collection<String> knownValues() {
-                    return secrets.values();
-                  }
-                })
-            .logRepository(logs)
-            .build();
-    engine.start();
-    String ns = engine.configure().draft().configuration().namespaces().getFirst().id();
-    var node =
-        TestFlow.node(
-            "in",
-            type,
-            Map.of("socket", port + "/tcp", "alsoPassword", true, "user", "camera", "password", "cam-pw"));
-    engine.configure().putFlow(new Flow("f", ns, "f", "", List.of(node), List.of(), List.of()));
-    engine.configure().deploy("test");
+    deploy(type, port);
     awaitLines("SSH host key", 1);
 
     try (ClientSession open = signIn(port, "old-secret-1")) {
@@ -116,6 +88,55 @@ class PasswordChangeTest {
     assertThat(lines(NOT_SET)).isEqualTo(2);
   }
 
+  private void deploy(String type, int port) throws Exception {
+    engine =
+        Engine.builder()
+            .classPathNodeTypes(false)
+            .nodeTypes(SftpIn.class, SshIn.class)
+            .ownSecrets(new com.modcron.engine.spi.OwnSecretsStore.InMemory())
+            .socketsAnyPort(true, "127.0.0.1", Map.of())
+            .secrets(
+                new SecretResolver() {
+                  @Override
+                  public String resolve(String namespaceId, String name) {
+                    if (unreadable) throw new IllegalStateException("the secrets file is damaged");
+                    return secrets.get(name);
+                  }
+
+                  @Override
+                  public java.util.Collection<String> knownValues() {
+                    return secrets.values();
+                  }
+                })
+            .logRepository(logs)
+            .build();
+    engine.start();
+    String ns = engine.configure().draft().configuration().namespaces().getFirst().id();
+    var node =
+        TestFlow.node(
+            "in",
+            type,
+            Map.of("socket", port + "/tcp", "alsoPassword", true, "user", "camera", "password", "cam-pw"));
+    engine.configure().putFlow(new Flow("f", ns, "f", "", List.of(node), List.of(), List.of()));
+    engine.configure().deploy("test");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"sftp-in", "ssh-in"})
+  void theNodeDoesNotStartWithoutThePassword(String type) throws Exception {
+    deploy(type, TestClient.freePort());
+    // the refusal reaches the log in more than one line, so wait for the first only
+    awaitLine("Also allow a password is on, but secret 'cam-pw' is not set.");
+    assertThat(lines("SSH host key")).as("a listening node").isZero();
+  }
+
+  @Test
+  void thePasswordHelpSaysWhenAChangeCounts() {
+    assertThat(Listening.PASSWORD_HELP)
+        .contains("Read at each sign-in, so a change counts at once")
+        .contains("sessions already signed in stay open (reset the node to end them)");
+  }
+
   ClientSession signIn(int port, String password) throws java.io.IOException {
     return client.signIn(port, "camera", null, password);
   }
@@ -137,13 +158,21 @@ class PasswordChangeTest {
     return logs.lines(LogQuery.all(1000)).stream().filter(l -> l.text().contains(part)).count();
   }
 
-  /** The node log is written after the listener starts and after a refusal: wait for the lines. */
-  private void awaitLines(String part, int count) {
+  private void awaitLine(String part) {
+    awaitAtLeast(part, 1);
+  }
+
+  private void awaitAtLeast(String part, int count) {
     long end = System.nanoTime() + Duration.ofSeconds(30).toNanos();
     while (lines(part) < count) {
       assertThat(System.nanoTime()).as("%s log lines with: %s", count, part).isLessThan(end);
       TestFlow.sleep(20);
     }
+  }
+
+  /** The node log is written after the listener starts and after a refusal: wait for the lines. */
+  private void awaitLines(String part, int count) {
+    awaitAtLeast(part, count);
     assertThat(lines(part)).as("log lines with: %s", part).isEqualTo(count);
   }
 }
