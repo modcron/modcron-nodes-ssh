@@ -44,8 +44,8 @@ final class Listening {
 
   static final String PASSWORD_HELP =
       "The password, when Also allow a password is on: the name of a secret. Never shown, logged"
-          + " or put in a message. Read at each sign-in, so a change counts at once; sessions already"
-          + " signed in stay open (reset the node to end them).";
+          + " or put in a message. Read at each sign-in, so a change counts at once. Connections that"
+          + " are already open stay open (reset the node to close them).";
 
   static final String SESSIONS_HELP =
       "The most clients connected at once, 1 to 64 (and no more than the socket allows); one more"

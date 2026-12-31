@@ -331,13 +331,13 @@ final class SshListener implements AutoCloseable {
         secretTroubleSaid = false;
         return now;
       }
-      trouble = "is not set";
+      trouble = "is not set: every password sign-in is refused until it is set.";
     } catch (RuntimeException e) {
-      trouble = "could not be read";
+      trouble = "could not be read: every password sign-in is refused until it can be read.";
     }
     if (!secretTroubleSaid) {
       secretTroubleSaid = true;
-      String line = "Secret '" + password.secret() + "' " + trouble + ": every password sign-in is refused.";
+      String line = "Secret '" + password.secret() + "' " + trouble;
       SshConnections.safely(() -> side.warn(line));
     }
     return null;

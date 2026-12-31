@@ -42,8 +42,8 @@ class PasswordChangeTest {
     if (engine != null) engine.shutdown(Duration.ofSeconds(5));
   }
 
-  static final String NOT_SET = "Secret 'cam-pw' is not set: every password sign-in is refused.";
-  static final String UNREADABLE = "Secret 'cam-pw' could not be read: every password sign-in is refused.";
+  static final String NOT_SET = "Secret 'cam-pw' is not set: every password sign-in is refused until it is set.";
+  static final String UNREADABLE = "Secret 'cam-pw' could not be read: every password sign-in is refused until it can be read.";
 
   @ParameterizedTest
   @ValueSource(strings = {"sftp-in", "ssh-in"})
@@ -134,7 +134,7 @@ class PasswordChangeTest {
   void thePasswordHelpSaysWhenAChangeCounts() {
     assertThat(Listening.PASSWORD_HELP)
         .contains("Read at each sign-in, so a change counts at once")
-        .contains("sessions already signed in stay open (reset the node to end them)");
+        .contains("Connections that are already open stay open (reset the node to close them)");
   }
 
   ClientSession signIn(int port, String password) throws java.io.IOException {
