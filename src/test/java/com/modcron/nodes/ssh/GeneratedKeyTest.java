@@ -164,14 +164,16 @@ class GeneratedKeyTest {
   @Test
   void aServerServicesKeyIsWrittenOnlyByAnActionWithAWholeServerKey() throws Exception {
     try (NodeHarness h = command()) {
-      // the harness's services are the server's: an action without a whole-server key is refused
-      assertThatThrownBy(() -> h.perform("generate-key")).hasMessageContaining("whole-server key");
+      // the harness's services are the server's: an action without a whole-server level is refused.
+      // Older servers end the sentence with "key", newer ones with "level": match what both say
+      String refused = "what it keeps is written only by an action called with a whole-server ";
+      assertThatThrownBy(() -> h.perform("generate-key")).hasMessageContaining(refused);
       // said in the log (the alarm too, until the SSH connection's next try says "No key yet" again)
-      Logs.await(h, "whole-server key");
+      Logs.await(h, refused);
       assertThat(h.ownSecrets("box")).isEmpty();
       h.action("generate-key");
       assertThat(h.ownSecrets("box")).containsKey(GeneratedKeys.NAME);
-      assertThatThrownBy(() -> h.perform("replace-key")).hasMessageContaining("whole-server key");
+      assertThatThrownBy(() -> h.perform("replace-key")).hasMessageContaining(refused);
     }
   }
 
