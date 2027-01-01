@@ -10,7 +10,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 /**
- * SFTP In at the smallest heap a server is supported with (128 MB), in a JVM of its own that ends
+ * SFTP In at a small heap (128 MB), in a JVM of its own that ends
  * at once if it runs out of memory, with OpenSSH's sftp uploading several files at once: at the
  * defaults, and at settings far past what the server can hold (Largest file 64 MiB, 8 sessions,
  * four 40 MiB files). Each upload is taken whole or refused in words; the server never exits.

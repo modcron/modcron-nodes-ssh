@@ -19,7 +19,7 @@ import org.apache.sshd.client.channel.ClientChannelEvent;
 import org.apache.sshd.client.session.ClientSession;
 
 /**
- * Run by {@link SmallHeapReplyTest} in a JVM of the smallest server (its heap and collector, checked
+ * Run by {@link SmallHeapReplyTest} in a JVM of a small server (its heap and collector, checked
  * first): a real engine with an SSH In node whose answer is wired back to its reply connector, sent
  * TWO commands at once, each with standard input at the default Largest input (1 MiB), each
  * answered with that input as its standard output. Prints one line per command: "answered" when

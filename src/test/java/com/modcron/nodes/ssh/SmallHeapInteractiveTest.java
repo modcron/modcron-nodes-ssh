@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 /**
- * SSH In in Interactive mode on the smallest server: a JVM of its own with a heap of 128 MB and the
+ * SSH In in Interactive mode on a small server: a JVM of its own with a heap of 128 MB and the
  * options the image runs at that heap (its collector, exiting if it runs out of memory), which the
  * main checks first ({@link ServerJvm#requireImageCollector()}). Two nodes, each with Most sessions
  * (4) open at once, each session sending lines at the 64 KB limit: each session is answered or

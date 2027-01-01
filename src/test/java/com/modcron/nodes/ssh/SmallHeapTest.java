@@ -10,7 +10,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 /**
- * The SSH nodes at the smallest heap a server is supported with (128 MB), in a JVM of its own that
+ * The SSH nodes at a small heap (128 MB), in a JVM of its own that
  * ends at once if it runs out of memory: two nodes at once with their default settings, SSH
  * Command with 1 MiB of output each, and SFTP read of a 16 MiB file each. Each answer is a result
  * or a refusal in words; the JVM never exits for want of memory.

@@ -20,7 +20,7 @@ import org.apache.sshd.client.channel.ClientChannelEvent;
 import org.apache.sshd.client.session.ClientSession;
 
 /**
- * Run by {@link SmallHeapInteractiveTest} in a JVM of the smallest server (its heap and collector,
+ * Run by {@link SmallHeapInteractiveTest} in a JVM of a small server (its heap and collector,
  * checked first): a real engine with TWO SSH In nodes in Interactive mode at their defaults, each
  * answered by its reply connector, and Most sessions (4) open on each at once, each sending lines
  * at the 64 KB limit, each answered with the line. Prints one line per session: "answered" when it

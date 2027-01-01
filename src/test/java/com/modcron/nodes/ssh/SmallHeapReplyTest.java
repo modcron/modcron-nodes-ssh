@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 /**
- * SSH In answered by its reply connector on the smallest server: a JVM of its own with a heap of
+ * SSH In answered by its reply connector on a small server: a JVM of its own with a heap of
  * 128 MB and the options the image runs at that heap (its collector, exiting if it runs out of
  * memory), which the main checks first ({@link ServerJvm#requireImageCollector()}). Two commands at
  * once, each with 1 MiB of input answered with 1 MiB of output, are each answered or refused in
