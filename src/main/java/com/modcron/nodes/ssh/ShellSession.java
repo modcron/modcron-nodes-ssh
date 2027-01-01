@@ -183,7 +183,7 @@ final class ShellSession implements Command {
     watcher = Thread.ofVirtual().name("ssh-in-idle-" + session).start(this::watchIdle);
   }
 
-  // ---- input
+  // input
 
   private void read() {
     synchronized (this) {
@@ -349,7 +349,7 @@ final class ShellSession implements Command {
     showPrompt();
   }
 
-  // ---- answers
+  // answers
 
   /** The answer of the line now waiting, handed over by its caller: print it, then the prompt. */
   private void answered(Turn turn, SshAnswer a, boolean close) {
@@ -378,7 +378,7 @@ final class ShellSession implements Command {
     return b.length == 0 || b[b.length - 1] == '\n';
   }
 
-  // ---- the end
+  // the end
 
   /** Ends the session with this exit code; the output done says why. */
   private void close(int code, Reason reason) {
@@ -495,7 +495,7 @@ final class ShellSession implements Command {
     Thread.ofVirtual().name("ssh-in-gone-" + session).start(this::left);
   }
 
-  // ---- writing
+  // writing
 
   private void showPrompt() {
     if (editor.terminal() && !ended) show(out, prompt, prompt.length);

@@ -414,7 +414,7 @@ final class SshListener implements AutoCloseable {
     }
   }
 
-  // ---- Modcron's host key
+  // Modcron's host key
 
   /**
    * The node's host key from its own secrets, made (Ed25519) and kept there the first time.

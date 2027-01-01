@@ -64,7 +64,7 @@ class SftpTest {
     }
   }
 
-  // ---- read
+  // read
 
   @Test
   void readPutsTheFileInAnAttachment() throws Exception {
@@ -118,7 +118,7 @@ class SftpTest {
     assertThat(what).contains("did not finish within 1 s").contains("its SFTP channel was closed");
   }
 
-  // ---- write
+  // write
 
   @Test
   void writeReplacesAFileWithThePayloadText() throws Exception {
@@ -178,7 +178,7 @@ class SftpTest {
     assertThat(Files.readString(files.resolve("obj.json"))).isEqualTo("{\"a\":1}");
   }
 
-  // ---- list
+  // list
 
   @Test
   void listGivesNamesSizesTimesAndKinds() throws Exception {
@@ -206,7 +206,7 @@ class SftpTest {
     assertThat(what).contains("more than 10000 entries");
   }
 
-  // ---- delete, rename, mkdir
+  // delete, rename, mkdir
 
   @Test
   void deleteRemovesAFileOrAnEmptyFolder() throws Exception {

@@ -178,7 +178,7 @@ class InteractiveTest {
     return Chat.SEEN.stream().map(p -> p.path("line").asString()).toList();
   }
 
-  // ---- turns
+  // turns
 
   @Test
   void threeTurnsWithATerminalEachLineOneMessageOfOneSession() throws Exception {
@@ -266,7 +266,7 @@ class InteractiveTest {
     });
   }
 
-  // ---- one line at a time
+  // one line at a time
 
   @Test
   void typingWhileALineWaitsIsKeptAndTakenAfterItsAnswer() throws Exception {
@@ -378,7 +378,7 @@ class InteractiveTest {
     }
   }
 
-  // ---- answers
+  // answers
 
   @Test
   void aNonZeroExitCodePrintsStandardErrorAndTheSessionStaysOpen() throws Exception {
@@ -420,7 +420,7 @@ class InteractiveTest {
     assertThat(end.path("lines").asInt()).isEqualTo(1);
   }
 
-  // ---- limits
+  // limits
 
   @Test
   void aLineOverTheLimitIsRefusedInWordsAndTheSessionStaysOpen() throws Exception {
@@ -451,7 +451,7 @@ class InteractiveTest {
     }
   }
 
-  // ---- the node
+  // the node
 
   @Test
   void theActionCloseSessionsEndsEveryOpenSessionInWords() throws Exception {
@@ -516,7 +516,7 @@ class InteractiveTest {
                 .contains("reply connector"));
   }
 
-  // ---- a node saved before Mode
+  // a node saved before Mode
 
   @Test
   void aNodeSavedWithoutModeLoadsAsCommandsAndAnswersAShellWithHowToGiveACommand() throws Exception {
@@ -564,7 +564,7 @@ class InteractiveTest {
         .anySatisfy(l -> assertThat(l).contains("Listening for SSH commands on"));
   }
 
-  // ---- what a session is charged, and the node stopping
+  // what a session is charged, and the node stopping
 
   /** The connections share's use after this many signed-in clients, measured once settled. */
   long usedWith(int clients) throws Exception {

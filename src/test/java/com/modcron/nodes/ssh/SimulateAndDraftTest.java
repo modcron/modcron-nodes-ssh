@@ -104,7 +104,7 @@ class SimulateAndDraftTest {
     }
   }
 
-  // ---- the draft check
+  // the draft check
 
   static DraftView draftWithUpstream(List<String> triggers) {
     return new DraftView() {

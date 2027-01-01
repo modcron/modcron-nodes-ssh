@@ -441,7 +441,7 @@ final class SshConnections {
       }
     }
 
-    // ---- host keys
+    // host keys
 
     /** The verifier's answer, kept for the words after a refusal. */
     private volatile String hostKeyRefusal;
@@ -575,7 +575,7 @@ final class SshConnections {
       return HostKeys.fingerprintOfLine(lineA).equals(HostKeys.fingerprintOfLine(lineB));
     }
 
-    // ---- the connection's own thread
+    // the connection's own thread
 
     private void maintain() {
       // the SSH library finds some of its parts through the context class loader, and its threads

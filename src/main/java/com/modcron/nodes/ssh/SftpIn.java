@@ -329,7 +329,7 @@ public class SftpIn implements TriggerNode<SftpIn.Config> {
     return problems;
   }
 
-  // ---- what clients may do
+  // what clients may do
 
   /** An SFTP failure whose words go to the client as they are. */
   static final class Said extends IOException {

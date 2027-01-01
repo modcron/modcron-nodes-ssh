@@ -322,7 +322,7 @@ public class Sftp implements ProcessNode<Sftp.Config> {
     }
   }
 
-  // ---- read
+  // read
 
   private Message read(
       SftpClient sftp, Config c, Message in, NodeHost<Config> host, String path, String resultPath)
@@ -370,7 +370,7 @@ public class Sftp implements ProcessNode<Sftp.Config> {
     return write(in, resultPath, result).withAttachment(att);
   }
 
-  // ---- write
+  // write
 
   private Message write(
       SftpClient sftp, Config c, Message in, NodeHost<Config> host, String path, String resultPath)
@@ -512,7 +512,7 @@ public class Sftp implements ProcessNode<Sftp.Config> {
     }
   }
 
-  // ---- list
+  // list
 
   private Message list(
       SftpClient sftp, Config c, Message in, NodeHost<Config> host, String path, String resultPath)
@@ -557,7 +557,7 @@ public class Sftp implements ProcessNode<Sftp.Config> {
     return write(in, resultPath, out);
   }
 
-  // ---- delete, rename, mkdir
+  // delete, rename, mkdir
 
   private Message delete(
       SftpClient sftp, Config c, Message in, NodeHost<Config> host, String path, String resultPath)
@@ -653,7 +653,7 @@ public class Sftp implements ProcessNode<Sftp.Config> {
     return write(in, resultPath, result);
   }
 
-  // ---- simulate
+  // simulate
 
   private Outputs simulated(
       Message in,
@@ -703,7 +703,7 @@ public class Sftp implements ProcessNode<Sftp.Config> {
     }
   }
 
-  // ---- helpers
+  // helpers
 
   private static Message write(Message in, String resultPath, JsonNode value) throws NodeError {
     try {

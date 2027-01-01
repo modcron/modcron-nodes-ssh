@@ -203,7 +203,7 @@ class SshInTest {
     return String.join("\n", logs.lines(com.modcron.engine.LogQuery.all(10_000)).stream().map(l -> l.text()).toList());
   }
 
-  // ---- by connector
+  // by connector
 
   @Test
   void aMessageAtTheReplyConnectorAnswersWithItsOutputErrorAndExitCode() throws Exception {
@@ -228,7 +228,7 @@ class SshInTest {
     assertThat(SshIn.waitingNow()).isZero();
   }
 
-  // ---- a saved node from before the reply connector
+  // a saved node from before the reply connector
 
   @Test
   void aSavedNodeRunsWithTheConnectorAndItsAnswerSettingsAreTheDefaults() throws Exception {
@@ -261,7 +261,7 @@ class SshInTest {
     assertThat(SshIn.waitingNow()).isZero();
   }
 
-  // ---- the deadline
+  // the deadline
 
   @Test
   void withoutAnAnswerByTheDeadlineTheClientGets124InTodaysWords() throws Exception {
@@ -277,7 +277,7 @@ class SshInTest {
     assertThat(run("next", null).code()).isZero();
   }
 
-  // ---- a refused emit
+  // a refused emit
 
   @Test
   void aCommandTheFlowCannotTakeIsRefusedWithBusyInWords() throws Exception {
@@ -289,7 +289,7 @@ class SshInTest {
     assertThat(run("small", null)).isEqualTo(new Ran("you said: small\n", "", 0));
   }
 
-  // ---- robustness: clients that leave, input cut short
+  // robustness: clients that leave, input cut short
 
   @Test
   void aClientThatLeavesMidCommandIsLetGoAndTheLateReplyWritesNothing() throws Exception {

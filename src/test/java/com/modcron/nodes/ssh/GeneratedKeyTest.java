@@ -229,7 +229,7 @@ class GeneratedKeyTest {
     assertThat(server.commands).isEmpty();
   }
 
-  // ---- a real engine with a store the test can change: an operator's delete, a namespace service
+  // a real engine with a store the test can change: an operator's delete, a namespace service
 
   /** The engine's in-memory store, remembering whose spaces were written, for the test to read. */
   static final class Store implements OwnSecretsStore {
@@ -391,7 +391,7 @@ class GeneratedKeyTest {
     assertThat(GeneratedKeys.load(space, folder, "svc")).isNull(); // none kept, no file left
   }
 
-  // ---- helpers
+  // helpers
 
   /** The one space the store keeps values in. */
   static Map.Entry<OwnSecretsStore.Owner, Map<String, String>> only(Store store) {
