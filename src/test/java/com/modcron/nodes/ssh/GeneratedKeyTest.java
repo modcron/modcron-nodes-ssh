@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Test;
 /**
  * A key Modcron generates for a service, kept in the service's own secrets: no key is an alarm
  * until generate-key; the key signs in once its public key is authorized; replace-key makes the old
- * one no longer used; a server service's key is written only by an action with a whole-server key;
+ * one no longer used; a server service's key is written only by an action with a whole-server level;
  * a key the operator deleted is "No key yet" again; version 0.1's key file is moved into the
  * secrets file; no key material reaches a log line or the configuration; simulate makes none.
  */
@@ -162,7 +162,7 @@ class GeneratedKeyTest {
   }
 
   @Test
-  void aServerServicesKeyIsWrittenOnlyByAnActionWithAWholeServerKey() throws Exception {
+  void aServerServicesKeyIsWrittenOnlyByAnActionWithAWholeServerLevel() throws Exception {
     try (NodeHarness h = command()) {
       // the harness's services are the server's: an action without a whole-server level is refused.
       // Older servers end the sentence with "key", newer ones with "level": match what both say

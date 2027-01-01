@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
  * An action that makes, replaces or forgets a key (a client key of the node, the host key it
  * serves, or the server key it trusts) is credential upkeep: it needs what changing a credential at
  * the server needs (a key that may configure the namespace; on a locked-down server a whole-server
- * key). Showing a public key stays at Operate.
+ * level). Showing a public key stays at Operate.
  */
 class ActionLevelsTest {
 

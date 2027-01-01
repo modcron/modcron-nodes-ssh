@@ -39,7 +39,8 @@ final class GeneratedKeys {
           + " shows to the server's authorized_keys; Replace key and Show public key are in the"
           + " same menu); the Private key field is then not used. The private key is kept in the"
           + " server's encrypted secrets file with the service, never shown or exported. For a"
-          + " service of the whole server, Generate key and Replace key need a whole-server key."
+          + " service of the whole server, Generate key and Replace key work only when called with"
+          + " a key, or by a user, that has a level for the whole server."
           + " Removing the service in a deploy loses its generated key for good; rolling back"
           + " brings the service back without it: generate again and update authorized_keys.";
 
@@ -99,7 +100,7 @@ final class GeneratedKeys {
   /**
    * The service's key text, or null if it has none. A key version 0.1 kept in the plugin's data
    * folder is moved into the service's own secrets and its file deleted; when the move is refused
-   * (a server service, outside an action called with a whole-server key) the file's key is used
+   * (a server service, outside an action called with a whole-server level) the file's key is used
    * as it is, and {@link Found#note} says how to move it.
    *
    * @param pluginData the namespace's plugin data folder, or null if there is none
@@ -150,8 +151,8 @@ final class GeneratedKeys {
               + service
               + "' is still in the plugin's data folder, where version 0.1 kept it: "
               + Why.of(e)
-              + " (in Operate, right-click an SSH node › Show public key with a whole-server key"
-              + " moves it).");
+              + " (in Operate, right-click an SSH node › Show public key moves it when you have a"
+              + " level for the whole server).");
     }
     deleteOld(pluginData, service);
     return new Found(text, null);

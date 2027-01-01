@@ -119,8 +119,8 @@ class CatalogueTest {
               "Removing the service in a deploy loses its generated key for good; rolling back"
                   + " brings the service back without it: generate again and update"
                   + " authorized_keys.")
-          .contains("For a service of the whole server, Generate key and Replace key need a"
-              + " whole-server key.")
+          .contains("For a service of the whole server, Generate key and Replace key work only when"
+              + " called with a key, or by a user, that has a level for the whole server.")
           .contains("encrypted secrets file");
     } finally {
       engine.shutdown(java.time.Duration.ZERO);

@@ -178,7 +178,7 @@ final class SshNodes {
 
     /**
      * The control action show-public-key: the public key line, in the node log. Called with a
-     * whole-server key, it also moves a server service's key that version 0.1 kept in a file.
+     * whole-server level, it also moves a server service's key that version 0.1 kept in a file.
      */
     void showPublicKey() {
       if (simulated) return;
